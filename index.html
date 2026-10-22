@@ -13,11 +13,23 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display:none !important; }  /* so id rules like #bar { display:flex } can't override hidden */
-  body { margin:0; height:100vh; display:flex; font:16px/1.65 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  body { margin:0; height:100vh; padding-bottom:76px; display:flex; font:16px/1.65 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   button { font:inherit; color:inherit; cursor:pointer; }
-  aside { width:260px; flex-shrink:0; background:var(--side); padding:8px; overflow-y:auto; }
-  #new, #lib { width:100%; text-align:left; padding:8px 10px; background:none; border:0; border-radius:8px; font-weight:600; }
-  #new:hover, #lib:hover { background:var(--bubble); }
+  aside { width:260px; flex-shrink:0; background:var(--side); padding:8px; overflow-y:auto; border-radius:0 0 12px 0; }
+  #chats:empty::before, .stack .list:empty::before { content:attr(data-empty); display:block; padding:6px 10px; font-size:14px; color:var(--muted); }
+  /* macOS-style dock: floating, centred, icons lift on hover, a dot marks what is open */
+  #dock { position:fixed; bottom:8px; left:50%; transform:translateX(-50%); z-index:5; display:flex; gap:2px; padding:6px 8px;
+    border:1px solid var(--border); border-radius:18px; background:color-mix(in srgb, var(--side) 85%, transparent);
+    backdrop-filter:blur(14px); box-shadow:0 6px 24px rgba(0,0,0,.18); }
+  #dock button { display:flex; flex-direction:column; align-items:center; background:none; border:0; border-radius:12px;
+    padding:2px 10px 6px; font-size:24px; line-height:1.25; position:relative; transition:transform .15s ease; }
+  #dock button span { font-size:11px; color:var(--muted); white-space:nowrap; }
+  #dock button:hover, #dock button:focus-visible { transform:translateY(-6px) scale(1.12); }
+  #dock button[aria-expanded=true]::after, #dock button[aria-pressed=true]::after { content:''; position:absolute; bottom:0;
+    width:4px; height:4px; border-radius:50%; background:var(--fg); }
+  .stack { position:fixed; bottom:84px; transform:translateX(-50%); z-index:5; width:320px; max-width:calc(100vw - 16px);
+    max-height:60vh; overflow-y:auto; padding:4px 8px 8px; border:1px solid var(--border); border-radius:14px;
+    background:var(--side); box-shadow:0 6px 24px rgba(0,0,0,.18); }
   .list { list-style:none; margin:0; padding:0; }
   .list li { display:flex; align-items:center; border-radius:8px; }
   .list li:not(.group):hover, .list li.active { background:var(--bubble); }
@@ -27,9 +39,18 @@
   #skills .title, .list li.sub .title { font-size:14px; padding:5px 10px; }
   .list li.sub .title { padding-left:28px; }
   #proj { margin-right:auto; }
+  #docpick { position:relative; margin:0 auto 0 4px; font-size:13px; }  /* auto: keeps it beside + and send on the right */
+  #docpick summary { list-style:none; cursor:pointer; padding:3px 10px; }
+  #docpick summary::-webkit-details-marker { display:none; }
+  #docpick .pick { position:absolute; bottom:100%; left:0; margin-bottom:8px; z-index:1; background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:8px 12px; width:max-content; max-width:min(420px, 80vw); max-height:50vh; overflow:auto; color:var(--fg); }
+  #docpick label { display:flex; gap:6px; align-items:flex-start; padding:3px 0; }
   .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   .docs li { flex-wrap:wrap; }
   .docs .x { margin-left:auto; }
+  .docs .overview, .docs .topic { flex-basis:100%; margin:4px 0 0; }
+  .overview .md { color:var(--fg); }
+  .overview h2 { font-size:14px; margin:14px 0 4px; }
   .src ol { margin:6px 0 0; padding-left:24px; }
   .src li { margin-bottom:6px; }
   .src a { color:var(--fg); }
@@ -95,26 +116,46 @@
   #send:disabled { opacity:.3; cursor:default; }
   :focus-visible { outline:2px solid #4a90e2; outline-offset:2px; }
   .hint { text-align:center; font-size:12px; color:var(--muted); margin-top:6px; }
-  @media (max-width:700px) { aside { display:none; } }
+  @media (max-width:700px) {  /* the chat list floats over the page instead of squeezing it */
+    aside { position:fixed; top:0; left:0; bottom:76px; z-index:4; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+    #dock button span { display:none; }
+  }
 </style>
 </head>
 <body>
-<aside>
-  <button id="new" type="button">✎ New chat</button>
-  <button id="lib" type="button">🗂 Library</button>
+<aside id="side">
+  <ul id="chats" class="list" aria-label="Chats by category" data-empty="No chats yet. Start one with ✎ in the dock."></ul>
+</aside>
+<nav id="dock" aria-label="Dock">
+  <button id="chatsbtn" type="button" aria-controls="side" title="Show or hide the chat list">💬<span>Chats</span></button>
+  <button id="new" type="button" title="New chat">✎<span>New chat</span></button>
+  <button type="button" aria-controls="stack-projects" aria-expanded="false" title="Projects">📁<span>Projects</span></button>
+  <button type="button" aria-controls="stack-hubs" aria-expanded="false" title="Learning hubs">📚<span>Learning hubs</span></button>
+  <button type="button" aria-controls="stack-skills" aria-expanded="false" title="Skills">🧩<span>Skills</span></button>
+  <button id="lib" type="button" title="Library of attached images and files">🗂<span>Library</span></button>
+</nav>
+<section id="stack-projects" class="stack" aria-labelledby="proj-h" hidden>
   <div class="side-row">
     <h2 class="side-h" id="proj-h">Projects</h2>
     <button id="newproj" class="mini" type="button" title="Create a project of PDFs to ask questions about">+ New</button>
   </div>
-  <ul id="projects" class="list" aria-labelledby="proj-h"></ul>
-  <ul id="chats" class="list" aria-label="Chats by category"></ul>
+  <ul id="projects" class="list" data-empty="No projects yet."></ul>
+</section>
+<section id="stack-hubs" class="stack" aria-labelledby="hub-h" hidden>
+  <div class="side-row">
+    <h2 class="side-h" id="hub-h">Learning hubs</h2>
+    <button id="newhub" class="mini" type="button" title="Collect the papers of a literature review; each new paper gets a topic check">+ New</button>
+  </div>
+  <ul id="hubs" class="list" data-empty="No learning hubs yet."></ul>
+</section>
+<section id="stack-skills" class="stack" aria-labelledby="skills-h" hidden>
   <div class="side-row">
     <h2 class="side-h" id="skills-h">Skills</h2>
     <button id="install" class="mini" type="button" title="Install a skill from a SKILL.md file">+ Install</button>
   </div>
   <input id="skillfile" type="file" accept=".md" hidden>
-  <ul id="skills" class="list" aria-labelledby="skills-h"></ul>
-</aside>
+  <ul id="skills" class="list" data-empty="No skills installed."></ul>
+</section>
 <main>
   <div id="bar">
     <span id="proj"></span>
@@ -135,6 +176,7 @@
         <button id="attach" type="button" aria-label="Attach images or text files" title="Attach images or text files">+</button>
         <input id="file" type="file" multiple hidden
                accept="image/*,.txt,.md,.csv,.tsv,.json,.py,.r,.sql,.tex,.bib,.log,.yaml,.yml,.xml,.html,.js,.ts,.css,.sh,.ipynb">
+        <details id="docpick" hidden><summary class="mini" title="Choose which PDFs this question searches"></summary><div class="pick"></div></details>
         <button id="send" type="submit" aria-label="Send" title="Send">↑</button>
       </div>
     </div>
@@ -157,19 +199,23 @@ const libUrl = it => `/api/chats/${it.chat}/${it.msg}/${it.kind}/${it.idx}`;
 const TEXT_FILE = /\.(txt|md|csv|tsv|json|py|r|sql|tex|bib|log|ya?ml|xml|html?|js|ts|css|sh|ipynb)$/i;
 const docUrl = e => `/api/projects/${e.project}/docs/${e.doc}#page=${e.page}`;
 const projectName = id => projects.find(p => p.id === id)?.name;
+const icon = p => p?.kind === 'hub' ? '📚 ' : '📁 ';
+const projectLabel = id => icon(projects.find(p => p.id === id)) + projectName(id);
 
 async function loadList() {
   [chatList, projects] = await Promise.all([fetch('/api/chats').then(r => r.json()), fetch('/api/projects').then(r => r.json())]);
   // project chats sit under their project; chats of a deleted project fall back to their category
-  $('#projects').replaceChildren(...projects.flatMap(p => {
+  const items = list => list.flatMap(p => {
     const li = document.createElement('li');
     li.innerHTML = '<button class="title" type="button"></button>';
-    li.firstChild.textContent = '📁 ' + p.name;
+    li.firstChild.textContent = icon(p) + p.name;
     li.firstChild.onclick = () => showProject(p.id);
     const chats = chatList.filter(c => c.project === p.id).map(chatItem);
     chats.forEach(c => c.classList.add('sub'));
     return [li, ...chats];
-  }));
+  });
+  $('#projects').replaceChildren(...items(projects.filter(p => p.kind !== 'hub')));
+  $('#hubs').replaceChildren(...items(projects.filter(p => p.kind === 'hub')));
   $('#chats').replaceChildren(...Object.entries(CATS).flatMap(([cat, label]) => {
     const chats = chatList.filter(c => c.category === cat && !projectName(c.project));
     if (!chats.length) return [];
@@ -243,8 +289,32 @@ async function installSkill(text, replace = false) {
 
 function setView(chat) {  // chat view shows the category bar and composer; library/summary/project views hide them
   $('#form').hidden = $('#bar').hidden = !chat;
-  $('#proj').textContent = currentProject ? '📁 ' + projectName(currentProject) : '';
+  $('#proj').textContent = currentProject ? projectLabel(currentProject) : '';
+  $('#docpick').hidden = true;
+  $('#docpick .pick').replaceChildren();
+  renderThumbs();
+  if (chat && currentProject) renderDocPicker(currentProject);
 }
+
+async function renderDocPicker(pid) {  // ticking PDFs limits this chat's questions to them; none ticked = all
+  const res = await fetch(`/api/projects/${pid}`);
+  if (!res.ok || pid !== currentProject) return;  // project gone, or the user moved on meanwhile
+  const p = await res.json();
+  $('#docpick .pick').replaceChildren(...p.docs.map(d => {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = d.id;
+    box.onchange = renderThumbs;
+    label.append(box, d.name);
+    return label;
+  }));
+  $('#docpick').open = false;
+  $('#docpick').hidden = !p.docs.length;
+  renderThumbs();
+}
+
+const pickedBoxes = () => [...document.querySelectorAll('#docpick input:checked')];
+const pickedDocs = () => pickedBoxes().map(b => ({id: b.value, name: b.parentNode.textContent}));
 
 async function showProject(pid) {
   chatId = null;
@@ -256,23 +326,35 @@ async function showProject(pid) {
   loadList();
   const view = document.createElement('div');
   view.className = 'lib';
+  const hub = p.kind === 'hub', noun = hub ? 'hub' : 'project';
   view.innerHTML = `<h1></h1>
-    <p class="muted">Every question in this project's chats is answered from these PDFs: the closest passages are retrieved first, and the answer cites them by page.</p>
+    <p class="muted">Every question in this ${noun}'s chats is answered from these papers: the closest passages are retrieved first, and the answer cites them by page.
+      ${hub ? 'A learning hub collects the papers of one literature review. Each new paper is compared with the papers already here, and 🧭 shows how well it fits the topic, so off-topic papers stand out.' : ''}</p>
     <p class="actions">
-      <button type="button" class="primary" data-act="chat">New chat in project</button>
-      <button type="button" class="mini" data-act="upload">⬆ Upload PDFs</button>
-      <button type="button" class="mini" data-act="delete">Delete project</button>
+      <button type="button" class="primary" data-act="chat">New chat in ${noun}</button>
+      <button type="button" class="mini" data-act="upload" title="PDF, TXT, Markdown, HTML or EPUB">⬆ Upload papers</button>
+      <button type="button" class="mini" data-act="export" hidden>⬇ Export paper overviews (JSON)</button>
+      ${hub ? '' : '<button type="button" class="mini" data-act="convert">📚 Convert to learning hub</button>'}
+      <button type="button" class="mini" data-act="delete">Delete ${noun}</button>
     </p>
-    <input type="file" accept=".pdf,application/pdf" multiple hidden>
+    <input type="file" accept=".pdf,.txt,.md,.html,.htm,.epub" multiple hidden>
     <p class="muted" role="status"></p>
-    <h2>Documents (${p.docs.length})</h2>
+    <h2>Knowledge graph</h2>
+    <p class="muted">The chat model reads every PDF and maps its concepts, methods and findings, and how they connect across PDFs.
+      Project chats can then search this graph. Building takes a few minutes per PDF.</p>
+    <p class="actions">
+      <button type="button" class="mini" data-act="graph"></button>
+      <a data-act="view" target="_blank" hidden>🕸 Open graph</a>
+    </p>
+    <h2>Documents (${p.docs.length} of ${p.max_docs})</h2>
     <ul class="docs"></ul>`;
-  view.querySelector('h1').textContent = '📁 ' + p.name;
+  view.querySelector('h1').textContent = icon(p) + p.name;
   for (const d of p.docs) {
     const a = document.createElement('a');
     a.href = `/api/projects/${pid}/docs/${d.id}`;
     a.target = '_blank';
     a.textContent = '📄 ' + d.name;
+    if (d.original_name) a.title = 'Uploaded as ' + d.original_name;
     const info = document.createElement('span');
     info.textContent = `${d.pages} pages · ${d.chunks} passages` + (d.embedded ? '' : ' · keyword search only');
     const del = document.createElement('button');
@@ -289,30 +371,89 @@ async function showProject(pid) {
     const li = document.createElement('li');
     li.append(a, info, del);
     if (d.warning) { const w = document.createElement('div'); w.className = 'error'; w.textContent = d.warning; li.append(w); }
+    if (d.overview) {
+      const o = document.createElement('details');
+      o.className = 'overview';
+      o.innerHTML = '<summary>📋 Paper overview</summary><div class="md"></div>';
+      o.lastChild.innerHTML = md(d.overview);  // sanitised: the overview is model output from PDF text
+      li.append(o);
+    }
+    if (d.topic) li.append(topicLine(d.topic));
     view.querySelector('.docs').append(li);
   }
   const picker = view.querySelector('input[type=file]'), status = view.querySelector('[role=status]');
   view.querySelector('[data-act=chat]').onclick = () => newChat(pid);
-  view.querySelector('[data-act=upload]').onclick = () => picker.click();
+  const graphBtn = view.querySelector('[data-act=graph]'), graphLink = view.querySelector('[data-act=view]');
+  graphBtn.textContent = {none: '🕸 Build knowledge graph', ready: '🕸 Rebuild knowledge graph', building: '🕸 Building…'}[p.graph];
+  graphBtn.title = p.graph === 'ready' ? 'Rebuild after adding or removing PDFs' : '';
+  graphBtn.disabled = p.graph === 'building' || !p.docs.length;
+  graphLink.hidden = p.graph !== 'ready';
+  graphLink.href = `/api/projects/${pid}/graph`;
+  graphBtn.onclick = async () => {
+    graphBtn.disabled = true;
+    graphBtn.textContent = '🕸 Building… you can leave this page';
+    const r = await fetch(`/api/projects/${pid}/graph`, {method: 'POST', headers: {'X-CSRFToken': csrf}});
+    if (!r.ok) alert(await errorOf(r));
+    if (view.isConnected) showProject(pid);
+  };
+  const uploadBtn = view.querySelector('[data-act=upload]');
+  uploadBtn.disabled = p.docs.length >= p.max_docs;
+  uploadBtn.title = uploadBtn.disabled ? `A project holds at most ${p.max_docs} PDFs` : '';
+  uploadBtn.onclick = () => picker.click();
+  const exportBtn = view.querySelector('[data-act=export]');
+  exportBtn.hidden = !p.docs.some(d => d.overview);
+  exportBtn.onclick = () => { location.href = `/api/projects/${pid}/overviews`; };  // a download: the page stays
   picker.onchange = async () => {
-    const files = [...picker.files], failed = [];
+    const files = [...picker.files], failed = [], offTopic = [];
+    if (files.length > p.max_docs - p.docs.length) {
+      alert(`This project has room for ${p.max_docs - p.docs.length} more PDFs (the maximum is ${p.max_docs}). Pick fewer files.`);
+      picker.value = '';
+      return;
+    }
     for (const [i, f] of files.entries()) {  // one at a time, so progress is visible and one bad file doesn't stop the rest
-      status.textContent = `Extracting text and indexing ${i + 1} of ${files.length}: ${f.name}…`;
+      status.textContent = `Extracting, indexing, naming and summarising ${i + 1} of ${files.length}: ${f.name}…`;
       const form = new FormData();
       form.append('pdf', f);
       const r = await fetch(`/api/projects/${pid}/docs`, {method: 'POST', headers: {'X-CSRFToken': csrf}, body: form});
       if (!r.ok) failed.push(`${f.name}: ${await errorOf(r)}`);
+      else { const d = await r.json(); if (d.topic?.verdict === 'off topic') offTopic.push(d); }
     }
     if (failed.length) alert('Some files were not added:\n\n' + failed.join('\n'));
+    await offerRemoval(pid, offTopic);
+    if (view.isConnected) showProject(pid);
+  };
+  const convert = view.querySelector('[data-act=convert]');
+  if (convert) convert.onclick = async () => {
+    if (!confirm(`Convert "${p.name}" into a learning hub? Each paper is compared with all the others and gets a topic check, and new uploads are checked too. There is no way back to a plain project.`)) return;
+    convert.disabled = true;
+    convert.textContent = '📚 Checking topics…';
+    const r = await fetch(`/api/projects/${pid}`, {method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({kind: 'hub'})});
+    if (!r.ok) alert(await errorOf(r));
+    else await offerRemoval(pid, (await r.json()).docs.filter(d => d.topic?.verdict === 'off topic'));
     if (view.isConnected) showProject(pid);
   };
   view.querySelector('[data-act=delete]').onclick = async () => {
-    if (!confirm(`Delete project "${p.name}" and its ${p.docs.length} PDFs? Its chats are kept and move to their categories.`)) return;
+    if (!confirm(`Delete ${noun} "${p.name}" and its ${p.docs.length} papers? Its chats are kept and move to their categories.`)) return;
     const r = await fetch(`/api/projects/${pid}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
     if (!r.ok) return alert(await errorOf(r));
     newChat();
   };
   log.replaceChildren(view);
+}
+
+async function offerRemoval(pid, offTopic) {  // the hub's guard: off-topic papers are kept only if the user says so
+  if (offTopic.length && confirm(`These look off topic for this hub:\n\n${offTopic.map(d => '• ' + topicLine(d.topic, d.name).textContent).join('\n')}\n\nRemove them?`))
+    for (const d of offTopic) await fetch(`/api/projects/${pid}/docs/${d.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+}
+
+function topicLine(t, name = '') {  // a learning hub's topic check of one paper
+  const el = document.createElement('div');
+  el.className = 'topic' + (t.verdict === 'off topic' ? ' error' : '');
+  const verdict = t.verdict ? t.verdict[0].toUpperCase() + t.verdict.slice(1) : 'Not judged (the hub needs two earlier papers)';
+  el.textContent = `🧭 ${name ? name + ': ' : ''}${verdict} · fit ${t.fit.toFixed(2)}`
+    + (t.typical ? ` (this hub's papers typically ${t.typical.toFixed(2)})` : '')
+    + ` · closest: ${t.closest.map(c => `${c.name} (${c.similarity.toFixed(2)})`).join(', ')}`;
+  return el;
 }
 
 function renderSources(bot) {
@@ -341,20 +482,21 @@ function renderSources(bot) {
 const cite = (text, ev) => !ev ? text : text.replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (_, nums) =>
   nums.split(/\s*,\s*/).map(n => ev[n - 1] ? `[[${n}]](${docUrl(ev[n - 1])})` : `[${n}]`).join(''));
 
-function addChip(bot, name) {
+function addChip(bot, name) {  // name: the chip's full label
   const c = document.createElement('span');
   c.className = 'chip';
-  c.textContent = '📘 Using skill: ' + name;
+  c.textContent = name;
   bot.querySelector('.skills').append(c);
 }
 
-function addMessage(role, text, imgs = [], thinking = '', files = []) {
+function addMessage(role, text, imgs = [], thinking = '', files = [], picked = []) {
   $('.empty')?.remove();
   const el = document.createElement('div');
   el.className = 'msg ' + role;
   for (const b64 of imgs) { const img = new Image(); img.src = imgSrc(b64); img.alt = 'Attached image'; el.append(img); }
   if (role === 'user') {
     for (const f of files) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = '📄 ' + f.name; el.append(c); }
+    for (const d of picked) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = '📑 Only ' + d.name; el.append(c); }
     if (text) { const t = document.createElement('div'); t.className = 'text'; t.textContent = text; el.append(t); }
   } else {
     el.innerHTML = '<details hidden><summary>Thinking</summary><div class="think"></div></details><div class="skills"></div><div class="text"></div>';
@@ -383,13 +525,13 @@ async function openChat(id) {
   // everything after a user message (evidence, skill loads, answer rounds) shows as one answer, as it did while streaming
   let bot = null, content = '', thinking = '', evidence = null;
   for (const m of chat.messages) {
-    if (m.role === 'user') { addMessage('user', m.content, m.images, '', m.files); bot = null; evidence = m.evidence; continue; }
+    if (m.role === 'user') { addMessage('user', m.content, m.images, '', m.files, m.docs); bot = null; evidence = m.evidence; continue; }
     if (!bot) {
       bot = addMessage('assistant', '');
       content = thinking = '';
       if (evidence) { bot.evidence = evidence; renderSources(bot); }
     }
-    if (m.role === 'tool') addChip(bot, m.skill);
+    if (m.role === 'tool') addChip(bot, 'graph' in m ? '🕸 Searched graph: ' + m.graph : '📘 Using skill: ' + m.skill);
     else { content += m.content; thinking += m.thinking ?? ''; render(bot, content, thinking); }
   }
   log.scrollTop = log.scrollHeight;
@@ -402,7 +544,7 @@ function newChat(project = null) {
   currentProject = project;
   setView(true);  // keeps the current category, so "New chat" from a Work chat starts another Work chat
   log.innerHTML = '<div class="empty"></div>';
-  log.firstChild.textContent = project ? `Ask about the PDFs in 📁 ${projectName(project)}` : 'What can I help with?';
+  log.firstChild.textContent = project ? `Ask about the papers in ${projectLabel(project)}. Use 📑 below to ask about specific ones` : 'What can I help with?';
   loadList();
   input.focus();
 }
@@ -531,11 +673,12 @@ async function send() {
   const text = input.value.trim();
   if (!text && !images.length && !textFiles.length) return;
   chatId ??= crypto.randomUUID();
-  const imgs = images, docs = textFiles;
+  const imgs = images, docs = textFiles, picked = pickedDocs();  // picked PDFs stay ticked for follow-up questions
+  $('#docpick').open = false;
   images = []; textFiles = []; renderThumbs();
   input.value = ''; autosize();
-  addMessage('user', text, imgs, '', docs);
-  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject});
+  addMessage('user', text, imgs, '', docs, picked);
+  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject, docs: picked});
 }
 
 async function streamReply(url, body) {
@@ -559,7 +702,8 @@ async function streamReply(url, body) {
       for (const line of lines.filter(Boolean)) {
         const d = JSON.parse(line);
         if (d.error) throw new Error(d.error);
-        if (d.skill) addChip(bot, d.skill);
+        if (d.skill) addChip(bot, '📘 Using skill: ' + d.skill);
+        if ('graph' in d) addChip(bot, '🕸 Searched graph: ' + d.graph);
         if (d.evidence) { bot.evidence = d.evidence; renderSources(bot); }
         content += d.message?.content ?? '';
         thinking += d.message?.thinking ?? '';
@@ -620,7 +764,17 @@ function renderThumbs() {
     b.onclick = () => { textFiles.splice(i, 1); renderThumbs(); };
     return b;
   });
-  $('#thumbs').replaceChildren(...imgs, ...docs);
+  const picked = pickedBoxes().map(box => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.title = 'Questions search only the picked PDFs. Click to unpick.';
+    b.textContent = `📑 Only ${box.parentNode.textContent} ✕`;
+    b.onclick = () => { box.checked = false; renderThumbs(); };
+    return b;
+  });
+  $('#docpick summary').textContent = picked.length ? `📑 ${picked.length} PDF${picked.length > 1 ? 's' : ''} ▾` : '📑 All PDFs ▾';
+  $('#thumbs').replaceChildren(...picked, ...imgs, ...docs);
 }
 
 function autosize() { input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px'; }
@@ -634,13 +788,15 @@ input.onpaste = e => addFiles(e.clipboardData.files);
 $('#attach').onclick = () => $('#file').click();
 $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 $('#new').onclick = () => newChat();  // not newChat directly: it would receive the click event as the project
-$('#newproj').onclick = async () => {
-  const name = prompt('Project name');
+const createProject = kind => async () => {
+  const name = prompt(kind === 'hub' ? 'Learning hub name (e.g. the review topic)' : 'Project name');
   if (!name?.trim()) return;
-  const res = await fetch('/api/projects', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({name})});
+  const res = await fetch('/api/projects', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({name, kind})});
   if (!res.ok) return alert(await errorOf(res));
   showProject((await res.json()).id);
 };
+$('#newproj').onclick = createProject('project');
+$('#newhub').onclick = createProject('hub');
 $('#lib').onclick = showLibrary;
 $('#install').onclick = () => $('#skillfile').click();
 $('#skillfile').onchange = async e => {
@@ -655,6 +811,33 @@ $('#cat').onchange = async () => {
   if (!res.ok) { alert(await errorOf(res)); $('#cat').value = saved.category; }
   loadList();
 };
+// dock: Projects, Learning hubs and Skills pop up as stacks above their icon; the chat list can be hidden
+const stackBtns = [...document.querySelectorAll('#dock [aria-controls^=stack]')];
+function closeStacks() {
+  for (const b of stackBtns) { b.setAttribute('aria-expanded', 'false'); $('#' + b.getAttribute('aria-controls')).hidden = true; }
+}
+for (const b of stackBtns) b.onclick = () => {
+  const stack = $('#' + b.getAttribute('aria-controls')), opening = stack.hidden, r = b.getBoundingClientRect();
+  closeStacks();
+  if (!opening) return;
+  stack.style.left = `${Math.min(Math.max(r.left + r.width / 2, 168), innerWidth - 168)}px`;  // centred on the icon, kept on screen
+  stack.hidden = false;
+  b.setAttribute('aria-expanded', 'true');
+};
+// opening an item (or + New / + Install) or clicking elsewhere closes the stack; ✕ keeps it open
+document.addEventListener('click', e => { if (!e.target.closest('.stack, #dock') || e.target.closest('.stack .title, .stack .mini')) closeStacks(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeStacks(); });
+// on a phone the chat list covers the page, so picking a chat puts it away
+document.addEventListener('click', e => { if (innerWidth <= 700 && e.target.closest('#side .title')) showSide(false); });
+function showSide(show) {
+  $('#side').hidden = !show;
+  $('#chatsbtn').setAttribute('aria-pressed', show);
+  try { localStorage.setItem('sidebar', show ? 'shown' : 'hidden'); } catch {}  // a per-browser convenience only
+}
+$('#chatsbtn').onclick = () => showSide($('#side').hidden);
+let sidebar = null;
+try { sidebar = localStorage.getItem('sidebar'); } catch {}
+showSide(sidebar ? sidebar === 'shown' : innerWidth > 700);
 newChat();
 loadSkills();
 </script>

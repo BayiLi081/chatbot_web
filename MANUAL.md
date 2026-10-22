@@ -125,19 +125,22 @@ For long conversations, files, or summaries, configure Ollama's context window a
 
 ## 4. Chatting
 
+The **dock** at the bottom of the window holds **💬 Chats** (shows or hides the chat list on the left), **✎ New chat**, **📁 Projects**, **📚 Learning hubs**, **🧩 Skills** and **🗂 Library**. Projects, hubs and skills pop up above their icon; click an item to open it, or click elsewhere (or press Esc) to close. The chat list on the left holds only standalone chats; on a phone-width screen it floats over the page.
+
 | Action | How |
 |---|---|
 | Send | Type, then **Enter** (or the ↑ button) |
 | New line | **Shift+Enter** |
 | Stop an answer | The ■ button (the send button while answering). The partial answer is kept. |
-| Start a new chat | **✎ New chat** in the sidebar |
-| Open an old chat | Click it in the sidebar |
-| Delete a chat | Hover it in the sidebar, then **✕** (asks first) |
+| Start a new chat | **✎ New chat** in the dock |
+| Open an old chat | Click it in the chat list on the left |
+| Delete a chat | Hover it in the chat list, then **✕** (asks first) |
+| Hide or show the chat list | **💬 Chats** in the dock (remembered in this browser) |
 
 - **Answers stream in** as they are written and are formatted (headings, lists, tables, code blocks). Links in answers open in a new tab.
 - **Thinking:** the model reasons before answering. Click **Thinking** above an answer to read its reasoning. The default thinking level is `max`, so a hard question can take a few minutes, especially the first one after the model loads.
 - **Memory:** each message includes the whole conversation so far, so the model remembers earlier messages in the **same** chat. Different chats don't share memory.
-- **Chat titles** come from your first message.
+- **Chat titles** name the topics of the discussion. After every answer, the model rewrites the title from all your questions so far, so it follows the chat as it moves on. Until the first answer arrives, or if the model can't be reached, the title is your first message. Summary chats keep their *📝 … summary* titles.
 
 ---
 
@@ -158,7 +161,7 @@ Attachments stay part of the conversation, so they are sent again with every lat
 
 ## 6. Categories
 
-Every chat belongs to one category: **Work**, **Research**, **Life** or **Miscellaneous** (the default). The sidebar groups chats under these headings.
+Every chat belongs to one category: **Work**, **Research**, **Life** or **Miscellaneous** (the default). The chat list groups chats under these headings.
 
 - **New chat:** pick the category in the **Category** menu at the top right *before* sending the first message. **New chat** keeps the category you were last in, so starting from a Work chat gives another Work chat.
 - **Existing chat:** change the menu and the chat moves straight away. The menu is locked while that chat is answering.
@@ -168,7 +171,7 @@ Every chat belongs to one category: **Work**, **Research**, **Life** or **Miscel
 
 ## 7. Summaries of work and research chats
 
-The **Work** and **Research** headings in the sidebar have a **📝 Summary** button.
+The **Work** and **Research** headings in the chat list have a **📝 Summary** button.
 
 1. Click **📝 Summary** next to Work or Research.
 2. Choose what to cover:
@@ -197,12 +200,14 @@ A project is a collection of PDFs. Every question in a project chat is answered 
 
 ### 8.1 Create a project and add PDFs
 
-1. In the sidebar, next to **Projects**, click **+ New** and enter a name.
-2. On the project page, click **⬆ Upload PDFs** and pick one or more PDFs.
+1. In the dock, click **📁 Projects**, then **+ New**, and enter a name.
+2. On the project page, click **⬆ Upload papers** and pick one or more files: PDF, TXT, Markdown, HTML or EPUB. Non-PDF files are converted to PDF, so they open and are cited by page like the rest (HTML loses its images and links). A project holds **at most 50 PDFs**. The *Documents (12 of 50)* heading shows how many it has.
 3. Wait for *"Extracting text and indexing 2 of 5: …"* to finish. Each PDF is:
    - **Extracted:** its text is read page by page.
    - **Split** into overlapping passages of about 200 words. A passage never spans two pages, so every citation points to one page.
    - **Indexed** for keyword search, and embedded on the workstation for search by meaning.
+   - **Renamed** by the chat model from its first pages, e.g. `scan0042.pdf` becomes `Lee 2024 - GPS pings in Jakarta.pdf`. Hover over the name to see the uploaded file name. If the chat model can't be reached, the uploaded name is kept.
+   - **Overviewed**, if it is an academic paper: the `paper-overview` skill has the chat model write a structured overview with the title, publication date, year (four digits only), keywords, the abstract word for word, one paragraph on the method, and bullet points from the conclusions with their pages. Click **📋 Paper overview** under the PDF to read it. **⬇ Export paper overviews (JSON)** on the project page downloads all of the project's overviews as one JSON file, one entry per paper with `title`, `published`, `year` (a number, or `null` if not stated), `keywords` (a list), `abstract`, `method` and `conclusions` (a list), plus its file name and pages. Other PDFs (slides, manuals, reports) get no overview. To change the format, edit `skills/paper-overview/SKILL.md`, or install your own skill named `paper-overview`.
 
 The document list shows pages and passages for each PDF, plus warnings:
 - *"keyword search only"*: the embedding model wasn't reachable. Install the configured embedding model on the Ollama server, then remove and re-upload that PDF.
@@ -219,9 +224,11 @@ Click a PDF's name to open it, and **✕** to remove it from the project.
    3. **Links citations:** every claim is followed by `[1]`, `[2]`… Each number is a link that opens that PDF **at the cited page** in a new tab.
 3. Under the answer, **Sources** lists the retrieved passages (document, page, opening lines). Click to expand.
 
+To ask about specific PDFs only, click **📑 All PDFs** next to **+** in the message box and tick them. They appear as *📑 Only …* chips above your message, and each sent question shows the PDFs it searched. They stay picked for follow-up questions until you click a chip's **✕**, untick them, or open another chat.
+
 A citation number with no matching passage (the model made it up) stays plain, unlinked text. Treat that claim with suspicion.
 
-Project chats are listed under their project in the sidebar. They also have a category, and are included in Work/Research summaries if they're in those categories.
+Project chats are listed under their project in the dock's **📁 Projects** (and **📚 Learning hubs**), not in the chat list. They also have a category, and are included in Work/Research summaries if they're in those categories.
 
 ### 8.3 Tips for good answers
 
@@ -230,7 +237,33 @@ Project chats are listed under their project in the sidebar. They also have a ca
 - **Check the citations.** Click through to the page before quoting anything in your own writing.
 - Each answer only sees the evidence for **its** question, and older questions' passages are not re-sent. This keeps the model focused and within its context window.
 
-### 8.4 Deleting a project
+### 8.4 Knowledge graph (graphify)
+
+Passage search finds text that matches your question. A **knowledge graph** also shows how concepts, methods, datasets and findings **connect across PDFs**. It is built with [graphify](https://pypi.org/project/graphifyy/), installed by `requirements.txt`.
+
+1. On the project page, under **Knowledge graph**, click **🕸 Build knowledge graph**. Your chat model reads every PDF and extracts the concepts and how they relate. This takes a few minutes per PDF. You can leave the page while it runs.
+2. Click **🕸 Open graph** to explore it in your browser. Nodes are concepts, lines are relations, and colours are clusters of related concepts.
+3. In the project's chats, the model can now **search the graph** when a question is about relations, comparisons or connections, e.g. *"How do these papers measure perceived safety?"*. A **🕸 Searched graph: …** chip shows each lookup. Graph facts are cited by PDF name and page.
+
+The graph does **not** update by itself. After adding or removing PDFs, click **🕸 Rebuild knowledge graph**. PDFs it has already read are reused, so only new ones take time.
+
+### 8.5 Learning hubs: collections for a literature review
+
+A **learning hub** is a project for the papers of one literature review. It works like a project (chats with page citations, paper overviews, JSON export, knowledge graph), and adds a **topic check**: each new paper is compared with the papers already in the hub, so off-topic papers stand out before they muddy the review.
+
+1. In the dock, click **📚 Learning hubs**, then **+ New**, and name the hub after the review topic. Hubs are marked **📚**.
+2. Upload papers as in [section 8.1](#81-create-a-project-and-add-pdfs). After its overview is written, each paper's title, keywords, abstract and method (or its opening text, if it has no overview) are embedded and compared with every earlier paper in the hub.
+3. Under each paper, **🧭** shows the result, e.g. *🧭 On topic · fit 0.75 (this hub's papers typically 0.72) · closest: Lu 2019 … (0.68), Tan 2023 … (0.66)*:
+   - **Fit** is the paper's similarity to the centre of the hub's earlier papers. **Typical** is how well those papers fit each other, so the verdict adapts to how broad the hub is.
+   - **On topic:** fit is at least 80% of typical. **Borderline:** 55–80%, usually a neighbouring field. **Off topic:** below 55%.
+   - **Closest** names the three most similar earlier papers.
+4. After an upload batch, papers judged **off topic** are listed, and you can remove them in one click or keep them.
+
+**Converting a project:** on a project's page, click **📚 Convert to learning hub**. Every paper is then compared with **all the other papers** (not only earlier ones), so even the first gets a verdict, and you're offered to remove the off-topic ones. Its chats, overviews and knowledge graph stay as they are, and new uploads get the topic check. There is no way back to a plain project. Off-topic papers also lower the *typical* fit the others were judged against, and verdicts aren't recalculated after you remove papers.
+
+In a hub created from scratch, the first paper sets the topic, so it has no 🧭 line. The second only shows similarity, because a single earlier paper gives no baseline. Verdicts start with the third. Each paper is checked once, against the papers present when it was uploaded. The thresholds were tuned on `qwen3-embedding`. With another embedding model, treat borderline results with care.
+
+### 8.6 Deleting a project
 
 **Delete project** on the project page removes the project and its PDFs. **Its chats are kept** and move to their categories. Citation links in those chats stop working, because the PDFs are gone.
 
@@ -238,12 +271,12 @@ Project chats are listed under their project in the sidebar. They also have a ca
 
 ## 9. Skills
 
-A skill is a set of instructions for a particular kind of task (e.g. how to summarise a paper). Installed skills are listed under **Skills** in the sidebar. One example is included: `paper-summary`.
+A skill is a set of instructions for a particular kind of task (e.g. how to summarise a paper). Installed skills are listed under **🧩 Skills** in the dock. Two are included: `paper-summary`, and `paper-overview`, which also runs by itself on every PDF uploaded to a project ([section 8.1](#81-create-a-project-and-add-pdfs)).
 
 ### 9.1 Using skills
 
 - **Automatically:** the model sees each skill's name and description. When your message matches one, it loads that skill's instructions and follows them. The answer shows **📘 Using skill: name**.
-- **On purpose:** start your message with `/skill-name`, e.g. `/paper-summary` plus a screenshot of a paper. Clicking a skill in the sidebar types this for you.
+- **On purpose:** start your message with `/skill-name`, e.g. `/paper-summary` plus a screenshot of a paper. Clicking a skill under **🧩 Skills** types this for you.
 
 ### 9.2 Installing, updating and removing
 
@@ -278,7 +311,7 @@ Limits:
 
 ## 10. Library
 
-**🗂 Library** in the sidebar shows every attachment from every chat:
+**🗂 Library** in the dock shows every attachment from every chat:
 - **Images** as a grid. Click an image to open it full size.
 - **Text files** as a list. Click a name to open it.
 - Click the **chat title** under an item to jump to that chat.
@@ -359,12 +392,18 @@ It prints `ok` when everything passes. Lines such as `Not Found:` or `Conflict:`
 | `This chat is still answering. Stop it or let it finish, then try again.` | You tried to delete or recategorise a chat while it was answering | Press ■ or wait, then retry |
 | PDF shows *"keyword search only"* | The embedding model wasn't available during upload | Install the configured embedding model on the Ollama server, then remove and re-upload the PDF |
 | PDF shows *"No text found… scanned PDF"* | No text layer | OCR it first, then upload |
-| `Could not read x.pdf as a PDF` | Damaged or password-protected file | Re-save or unlock the PDF and upload again |
+| `Could not read x.pdf (…)` | Damaged or password-protected file | Re-save or unlock the file and upload again |
+| `Upload a PDF, TXT, Markdown, HTML or EPUB file.` | Other formats (e.g. Word) aren't supported | Save or print it as PDF first |
+| A paper in a learning hub shows *"No topic check: embedding failed"* | The embedding model wasn't reachable during upload | Check the tunnel, then remove and re-upload the paper |
 | The model forgets the start of a long chat, ignores an attached file, or a summary misses older chats | The prompt is longer than the model's context window | Increase the context size on the Ollama server ([setup step 2.4](#24-optional-context-size)), start a new chat, or summarise a smaller range |
 | Answers show raw `**markdown**` or the page looks broken | The laptop can't reach the CDN for the formatting libraries | Check the internet connection and reload |
 | `Error: That port is already in use.` when starting | Something else uses port 8000 (maybe the app is already running) | Use the open app, or run `chat.py runserver 8001` |
 | A citation opens the PDF at page 1, not the cited page | The PDF viewer ignores `#page=` | Use Chrome or Edge's built-in viewer, or use the page number shown in Sources |
 | A citation link gives `{"error": "not found"}` | The PDF or project was deleted | Re-upload the PDF (the old answer keeps its text in Sources) |
+| PDF shows *"No paper overview: the chat model failed…"* | The chat model wasn't reachable during upload | Check the tunnel, then remove and re-upload the PDF |
+| `Building the knowledge graph failed: … No module named graphify` | graphify isn't installed in the app's Python | Run `python -m pip install -r requirements.txt` in the app's virtual environment, then restart |
+| `Building the knowledge graph failed: … all semantic chunks failed` | The chat model couldn't be reached or returned no usable result | Check the tunnel and `OLLAMA_MODEL`, then click **Rebuild knowledge graph** |
+| **🕸 Open graph** shows a blank page | The page loads its drawing library from the internet (unpkg.com) | Check the internet connection and reload |
 
 ---
 
@@ -376,7 +415,7 @@ It prints `ok` when everything passes. Lines such as `Not Found:` or `Conflict:`
   - Scanned PDFs need OCR first.
   - Figures and tables are only seen as whatever text they contain.
   - Retrieval uses the current question only.
-  - Very large collections (many thousands of pages) will make each question slower, because every passage is re-read per question.
+  - At most 50 PDFs per project. Very long documents count as one PDF but slow things down like many: every passage is re-read per question, and the knowledge graph takes longer to build.
 - **Summaries** send all selected history in one prompt (see the size limit in [section 7](#7-summaries-of-work-and-research-chats)).
 - **Skills:** only `SKILL.md` is used, with one-line header values.
-- **Not available:** regenerate or edit a message, copy buttons, code colouring, maths (LaTeX) rendering, a model picker, the sidebar on phone-width screens, and shrinking large photos before upload.
+- **Not available:** regenerate or edit a message, copy buttons, code colouring, maths (LaTeX) rendering, a model picker, and shrinking large photos before upload.
