@@ -207,7 +207,7 @@ A project is a collection of PDFs. Every question in a project chat is answered 
    - **Split** into overlapping passages of about 200 words. A passage never spans two pages, so every citation points to one page.
    - **Indexed** for keyword search, and embedded on the workstation for search by meaning.
    - **Renamed** by the chat model from its first pages, e.g. `scan0042.pdf` becomes `Lee 2024 - GPS pings in Jakarta.pdf`. Hover over the name to see the uploaded file name. If the chat model can't be reached, the uploaded name is kept.
-   - **Overviewed**, if it is an academic paper: the `paper-overview` skill has the chat model write a structured overview with the title, publication date, year (four digits only), keywords, the abstract word for word, one paragraph on the method, and bullet points from the conclusions with their pages. Click **📋 Paper overview** under the PDF to read it. **⬇ Export paper overviews (JSON)** on the project page downloads all of the project's overviews as one JSON file, one entry per paper with `title`, `published`, `year` (a number, or `null` if not stated), `keywords` (a list), `abstract`, `method` and `conclusions` (a list), plus its file name and pages. Other PDFs (slides, manuals, reports) get no overview. To change the format, edit `skills/paper-overview/SKILL.md`, or install your own skill named `paper-overview`.
+   - **Overviewed**, if it is an academic paper: the `paper-overview` skill has the chat model write a structured overview with the title, publication date, year (four digits only), keywords, three **paper-type tags**, the abstract word for word, one paragraph on the method, bullet points from the conclusions, and the limitations and future work the authors themselves state, each with its page. The tags answer three questions, each with one or more values from a fixed list: *contribution type* (what is new: empirical finding, method, theory/conceptual framework, artifact, dataset/benchmark, review/synthesis, position/opinion), *research design* (how the claims are supported: experiment, quasi-experiment, observational, survey, case study, comparative, simulation, benchmark evaluation, formal analysis, qualitative, mixed methods) and *article type* (research article, review, short communication, perspective/viewpoint, technical note, data paper, software paper, replication). Click **📋 Paper overview** under the PDF to read it. **⬇ Export paper overviews (JSON)** on the project page downloads all of the project's overviews as one JSON file, one entry per paper with `title`, `published`, `year` (a number, or `null` if not stated), `keywords`, `contribution_type`, `research_design` and `article_type` (lists), `abstract`, `method`, and `conclusions`, `limitations` and `future_work` (lists), plus its file name and pages. `limitations` and `future_work` are empty lists when the authors state none. They and the three tag lists are `null` for overviews written before those fields existed. Other PDFs (slides, manuals, reports) get no overview. To change the format, edit `skills/research/paper-overview/SKILL.md`, or install your own skill named `paper-overview`. When the format gains a field, **Update N old overviews** on the project page rewrites the overviews written before: the chat model rereads each paper, which takes a minute or more per paper. If it fails for a paper, that paper keeps its old overview.
 
 The document list shows pages and passages for each PDF, plus warnings:
 - *"keyword search only"*: the embedding model wasn't reachable. Install the configured embedding model on the Ollama server, then remove and re-upload that PDF.
@@ -220,9 +220,9 @@ Click a PDF's name to open it, and **✕** to remove it from the project.
 1. On the project page, click **New chat in project**. The chat header shows **📁 project name**.
 2. Ask your question. For every question, the app:
    1. **Retrieves evidence:** it ranks all passages by keyword match (BM25) and by meaning (embeddings), merges the two rankings, and keeps the **top 8**.
-   2. **Generates a grounded answer:** the model is told to answer **only** from those passages, and to say so if they don't contain the answer.
+   2. **Generates a grounded answer:** the model is told to answer **only** from those passages. If they don't hold what it needs, it can **search for more** itself, with its own query, within one paper, or by reading a page an overview cites. It sets aside the passages that turned out useless, so they stop taking up its context. Each search shows a **Searched passages: …** chip. If the answer still isn't there, it says so.
    3. **Links citations:** every claim is followed by `[1]`, `[2]`… Each number is a link that opens that PDF **at the cited page** in a new tab.
-3. Under the answer, **Sources** lists the retrieved passages (document, page, opening lines). Click to expand.
+3. Under the answer, **Sources** lists the retrieved passages (document, page, opening lines), including any the model searched for. Passages it set aside are dimmed. Click to expand.
 
 To ask about specific PDFs only, click **📑 All PDFs** next to **+** in the message box and tick them. They appear as *📑 Only …* chips above your message, and each sent question shows the PDFs it searched. They stay picked for follow-up questions until you click a chip's **✕**, untick them, or open another chat.
 
@@ -247,6 +247,8 @@ Passage search finds text that matches your question. A **knowledge graph** also
 
 The graph does **not** update by itself. After adding or removing PDFs, click **🕸 Rebuild knowledge graph**. PDFs it has already read are reused, so only new ones take time.
 
+This graph maps everything the model finds in the full text. A learning hub also has a much smaller **topic graph** of its sub-themes, papers and shared topics ([section 8.5](#85-learning-hubs-collections-for-a-literature-review)). Chats search only this full graph.
+
 ### 8.5 Learning hubs: collections for a literature review
 
 A **learning hub** is a project for the papers of one literature review. It works like a project (chats with page citations, paper overviews, JSON export, knowledge graph), and adds a **topic check**: each new paper is compared with the papers already in the hub, so off-topic papers stand out before they muddy the review.
@@ -263,6 +265,20 @@ A **learning hub** is a project for the papers of one literature review. It work
 
 In a hub created from scratch, the first paper sets the topic, so it has no 🧭 line. The second only shows similarity, because a single earlier paper gives no baseline. Verdicts start with the third. Each paper is checked once, against the papers present when it was uploaded. The thresholds were tuned on `qwen3-embedding`. With another embedding model, treat borderline results with care.
 
+**Sub-themes:** on a hub's page, click **Find sub-themes** (it needs at least four papers with text). The papers are grouped by the same title, keywords, abstract and method text the topic check uses. The app picks the number of groups (two to eight) that separates the papers best, and the chat model names each group and says in one sentence what its papers share. Treat the groups as a first outline for the review's sections. The same step has the chat model map every paper's keywords onto shared topics, so that e.g. *Mobile phone signalling data* and *mobile phone users* both become *Mobile phone data*. It takes a minute or two in all. Papers uploaded afterwards aren't in any group until you click **Refresh sub-themes**; hovering over the button shows how many are waiting. Removed papers simply drop out of their group.
+
+**Topic graph:** after finding sub-themes, click **🕸 Open topic graph**. Unlike the full knowledge graph ([section 8.4](#84-knowledge-graph-graphify)), it maps only the hub's structure: the hub, its sub-themes, their papers, and the topics that two or more papers share. A topic only one paper has connects nothing, so it is left out; it is still in that paper's overview. Colours are sub-themes. Topics shared across sub-themes get their own colour, *Topics across sub-themes*, because they are what links the review's sections. The page opens instantly and uses the same viewer as the full graph (search, click a node, filter by colour). The model's topic names can differ a little each time you refresh.
+
+**Review skills:** three included skills work across the whole hub rather than only the passages retrieved for a question:
+
+| Type in a hub chat | You get |
+|---|---|
+| `/research-gaps` | What the hub covers per sub-theme, then three to six gaps, each with the papers behind it and a study that would close it |
+| `/conflicting-findings` | Where the papers agree, a table per question they disagree on, and what might explain the difference |
+| `/related-work-draft` | A related-work section with one subsection per sub-theme and a citation for every claim. Add your own study or angle after the command to frame it |
+
+These skills first read every paper's overview (shown as **Read all paper overviews** in the answer), grouped by sub-theme if you've found them, so find sub-themes first. Ticked papers ([section 8.2](#82-ask-questions)) limit this to them. `/research-gaps` then reads the page behind each gap it reports (the page the limitation or future-work bullet cites), so those gaps cite the paper's own words by passage number. Other citations name the paper, e.g. *(Lu 2019 - Street view perception, p. 3)*; replace them with your formatted references. Overviews don't record authors, and gaps are only gaps in this hub, not in the literature. A broad question such as "what do these papers disagree on?" can trigger the same step without a command.
+
 ### 8.6 Deleting a project
 
 **Delete project** on the project page removes the project and its PDFs. **Its chats are kept** and move to their categories. Citation links in those chats stop working, because the PDFs are gone.
@@ -271,7 +287,9 @@ In a hub created from scratch, the first paper sets the topic, so it has no 🧭
 
 ## 9. Skills
 
-A skill is a set of instructions for a particular kind of task (e.g. how to summarise a paper). Installed skills are listed under **🧩 Skills** in the dock. Two are included: `paper-summary`, and `paper-overview`, which also runs by itself on every PDF uploaded to a project ([section 8.1](#81-create-a-project-and-add-pdfs)).
+A skill is a set of instructions for a particular kind of task (e.g. how to summarise a paper). Installed skills are listed under **🧩 Skills** in the dock. Five are included: `paper-summary`; `paper-overview`, which also runs by itself on every PDF uploaded to a project ([section 8.1](#81-create-a-project-and-add-pdfs)); and the review skills `research-gaps`, `conflicting-findings` and `related-work-draft`, for project and hub chats ([section 8.5](#85-learning-hubs-collections-for-a-literature-review)).
+
+Skills are grouped by folder: all five included skills are in `skills/research/` and are listed under **Research** in the panel. To start another group, add a folder such as `skills/writing/<skill-name>/SKILL.md`. It appears under its own heading, with no code change. The group is not part of a skill's name, so `/research-gaps` stays `/research-gaps`. Skills installed through the app are listed under **Other**, except one that replaces an included skill, which stays in that skill's group.
 
 ### 9.1 Using skills
 
@@ -282,7 +300,7 @@ A skill is a set of instructions for a particular kind of task (e.g. how to summ
 
 - **Install:** click **+ Install** next to Skills and pick a `SKILL.md` file. If a skill with the same name exists, you'll be asked whether to replace it.
 - **Uninstall a personal skill:** hover it, then **✕**. This deletes its user-data folder. Bundled examples are read-only in the app and do not show an uninstall button.
-- **Edit a bundled example:** edit `skills/<name>/SKILL.md` in a code editor. This changes the shared repository copy.
+- **Edit a bundled example:** edit `skills/<group>/<name>/SKILL.md` (e.g. `skills/research/research-gaps/SKILL.md`) in a code editor. This changes the shared repository copy.
 - **Edit a personal skill:** install it through the app, then edit its `SKILL.md` under your user data directory (see [Where your data lives](#11-where-your-data-lives-backups-and-deleting)). Personal skills override bundled skills with the same name and are not stored in the repository.
 
 ### 9.3 Writing a SKILL.md
@@ -309,6 +327,12 @@ Limits:
 
 ---
 
+## Compacting a long chat
+
+Click **Compact** in the chat header or type `/compact` (optionally followed by what to keep, e.g. `/compact keep the page numbers`). The model summarises the chat so far and from then on sees that summary instead of the earlier messages, which frees up its context window. The earlier messages stay visible above an expandable **Conversation compacted** note. If the model is unreachable, the chat is left unchanged.
+
+---
+
 ## 10. Library
 
 **🗂 Library** in the dock shows every attachment from every chat:
@@ -317,7 +341,7 @@ Limits:
 - Click the **chat title** under an item to jump to that chat.
 - **✕** deletes the item **from its chat for good**. The model no longer sees it in later messages.
 
-Project PDFs are not in the Library. Manage them on each project's page.
+Project PDFs are listed under **Project papers**; delete them on each project's page.
 
 You can't delete anything from a chat that is still answering. Stop the answer or let it finish, then try again.
 
@@ -330,7 +354,7 @@ You can't delete anything from a chat that is still answering. Stop the answer o
 | Chats and attachments | `~/.local/share/ollama_web/chats/` |
 | Projects, PDFs, extracted passages and search indexes | `~/.local/share/ollama_web/projects/` |
 | Personal skills installed through the app | `~/.local/share/ollama_web/skills/` |
-| Bundled example skills | `skills/` in the repository |
+| Bundled example skills | `skills/` in the repository, one folder per group (e.g. `skills/research/`) |
 
 The default data directory is under the current user's home directory. Set `CHAT_DIR`, `PROJECT_DIR`, or `SKILLS_DIR` in `.env` to change the corresponding locations. On Windows, check the actual home directory and paths for the Python environment you use.
 
@@ -416,6 +440,8 @@ It prints `ok` when everything passes. Lines such as `Not Found:` or `Conflict:`
   - Figures and tables are only seen as whatever text they contain.
   - Retrieval uses the current question only.
   - At most 50 PDFs per project. Very long documents count as one PDF but slow things down like many: every passage is re-read per question, and the knowledge graph takes longer to build.
+  - The review skills read every overview at once, about 400 words per paper. At 50 papers that is about 27,000 tokens, which nearly fills a 32k context window ([section 2.4](#24-optional-context-size)). In a large hub, tick the papers of a few sub-themes ([section 8.2](#82-ask-questions)) or raise the context size.
+  - The model keeps at most 24 passages at once, and gets 6 rounds of tool calls (searches, overviews, skills) per answer. Each search round sends the whole context to the model again, so answers that search a lot take noticeably longer.
 - **Summaries** send all selected history in one prompt (see the size limit in [section 7](#7-summaries-of-work-and-research-chats)).
 - **Skills:** only `SKILL.md` is used, with one-line header values.
 - **Not available:** regenerate or edit a message, copy buttons, code colouring, maths (LaTeX) rendering, a model picker, and shrinking large photos before upload.

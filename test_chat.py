@@ -34,7 +34,8 @@ def fake_urlopen(req, timeout):
     if req.full_url.endswith("/api/embed"):  # toy embedding: counts of a few topic words
         return ndjson({"embeddings": [[t.lower().count(w) + 0.01 for w in VOCAB] for t in payload["input"]]})
     sent.append(payload)
-    if "tools" in payload and payload["messages"][-1]["role"] == "user":  # model decides to load a skill
+    offered = [t["function"]["name"] for t in payload.get("tools", [])]
+    if "load_skill" in offered and payload["messages"][-1]["role"] == "user":  # model decides to load a skill
         return ndjson({"message": {"thinking": "needs skill"}},
                       {"message": {"content": "", "tool_calls": [{"function": {"name": "load_skill", "arguments": {"name": "demo"}}}]}})
     return ndjson({"message": {"thinking": "hmm"}}, {"message": {"content": "a "}}, {"message": {"content": "cat"}}, {"done": True})
@@ -86,12 +87,42 @@ assert len(msgs) == 6 and msgs[1]["thinking"] == "hmm" and all("ts" in m for m i
 assert {k: msgs[-1][k] for k in ("role", "content", "thinking")} == {"role": "assistant", "content": "", "thinking": "hmm"}
 
 assert c.get("/api/chats/..%2F..%2Fetc%2Fpasswd").status_code == 404
+for name in chat.ICON_NAMES:
+    response = c.get(f"/icons/{name}.svg")
+    assert response["Content-Type"] == "image/svg+xml" and response.content.startswith(b"<svg"), name
+assert c.get("/icons/unknown.svg").status_code == 404
+# compact: the summary replaces the history in what the model sees, but the stored messages stay
+compact_url = f"/api/chats/{cid}/compact"
+asked = []
+
+
+def compacting(req, timeout):
+    payload = json.loads(req.data)
+    if payload.get("stream") is False:
+        asked.append(payload["messages"])
+        return ndjson({"message": {"content": "User asked about a cat."}})
+    return fake_urlopen(req, timeout)
+
+
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    assert c.post(compact_url, {}, content_type="application/json").status_code == 502  # model unreachable
+assert c.get(f"/api/chats/{cid}").json()["messages"][-1]["role"] != "compact"
+with mock.patch("chat.urllib.request.urlopen", compacting):
+    assert c.post(compact_url, {"focus": "the cat"}, content_type="application/json").json() == {"summary": "User asked about a cat."}
+    assert c.post(compact_url, {}, content_type="application/json").status_code == 400  # nothing new
+assert "the cat" in asked[0][0]["content"] and "user:" in asked[0][1]["content"]
+stored = c.get(f"/api/chats/{cid}").json()["messages"]
+assert stored[-1]["role"] == "compact" and len(stored) > 2
+sent.clear()
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    post("and now?").getvalue()
+assert sent[-1]["messages"][0]["content"].startswith(chat.COMPACT_NOTE) and len(sent[-1]["messages"]) == 2, sent[-1]["messages"]
 assert c.delete(f"/api/chats/{cid}").status_code == 200 and c.get("/api/chats").json() == []
 
 # --- skills
 (Path(skills_dir) / "demo").mkdir()
 (Path(skills_dir) / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: 'Demo: a test skill'\n---\nAlways answer in haiku.\n")
-assert c.get("/api/skills").json() == [{"name": "demo", "description": "Demo: a test skill", "bundled": False}]
+assert c.get("/api/skills").json() == [{"name": "demo", "description": "Demo: a test skill", "bundled": False, "group": None}]
 
 sent.clear()
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
@@ -198,12 +229,12 @@ with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     assert p.startswith(chat.SUMMARY_PROMPTS["work"]) and "Scope: all time." in p, p
     assert all(s in p for s in ("plan sprint", "ship it", "legacy note", "[2001-09-0")) and "GNN idea" not in p, p
     s = c.get(f"/api/chats/{sid}").json()
-    assert s["summary"] and s["category"] == "work" and s["title"] == "📝 Work summary · all time"
+    assert s["summary"] and s["category"] == "work" and s["title"] == "Work summary · all time"
     assert s["messages"][0]["files"][0]["name"] == "work-history.md" and s["messages"][1]["content"] == "a cat"
 
     summarise(str(uuid.uuid4()), **{"category": "work", "from": 1_600_000_000, "to": time.time() + 60}).getvalue()
     p = last_prompt()
-    assert "ship it" in p and "user: plan sprint" not in p and "## Chat: 📝" not in p, p  # old messages and past summaries excluded
+    assert "ship it" in p and "user: plan sprint" not in p and "## Chat: Work summary" not in p, p  # old messages and past summaries excluded
 
     summarise(str(uuid.uuid4()), category="research", chats=[rid]).getvalue()
     p = last_prompt()
@@ -241,6 +272,8 @@ with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
 assert a["pages"] == 2 and a["chunks"] == 3 and a["embedded"], a  # 1 passage + 2 overlapping ones for 300 words
 assert b["embedded"] and "warning" not in b and "scanned" in blank["warning"] and "topic" not in b  # projects: no topic check
 assert upload(pid, "fake.pdf", b"not a pdf").status_code == 400
+papers = [x for x in c.get("/api/library").json() if x["kind"] == "papers"]
+assert {x["name"] for x in papers} >= {"streetview.pdf", "gps.pdf"} and all(x["project"] == pid and x["title"] == "Thesis" for x in papers), papers
 with mock.patch("chat.embed", side_effect=OSError("model not found")):
     kw = upload(pid, "kw.pdf", pdf("Keyword only GPS doc")).json()
 assert not kw["embedded"] and "ollama pull" in kw["warning"]
@@ -277,6 +310,9 @@ OVERVIEW = """## Meta information
 - **Published:** 12 March 2023 (online)
 - **Year:** 2023
 - **Keywords:** perceived safety; walking, Singapore
+- **Contribution type:** Empirical finding, method.
+- **Research design:** observational
+- **Article type:** research article
 
 ## Abstract
 We study walking.
@@ -287,10 +323,16 @@ Negative binomial regression.
 ## Conclusions
 - 27% more evening walking (p. 3).
 - Strongest in residential areas (p. 3).
+
+## Limitations
+- Data from one city only (p. 4).
+
+## Future work
+- Not stated by the authors.
 """
 
 
-shutil.copytree(chat.HERE / "skills" / "paper-overview", Path(bundled_skills_dir) / "paper-overview")
+shutil.copytree(chat.HERE / "skills" / "research" / "paper-overview", Path(bundled_skills_dir) / "paper-overview")
 with mock.patch("chat.urllib.request.urlopen", overview_model), mock.patch("chat.OVERVIEW_CHARS", 600):
     paper = upload(pid, "x1.pdf", pdf("Safety and walking. Abstract: we study walking.", filler,
                                       "Conclusion: safer streets see more walking.\nReferences\nREFMARK Smith 2020.")).json()
@@ -307,19 +349,37 @@ assert export["papers"][0] == {
     "id": paper["id"], "file": "Tan 2023 - Safety and walking.pdf", "uploaded_as": "x1.pdf", "pages": 3,
     "title": "Safety and walking", "published": "12 March 2023 (online)", "year": 2023,
     "keywords": ["perceived safety", "walking", "Singapore"], "keywords_suggested": False,
+    "contribution_type": ["empirical finding", "method"], "research_design": ["observational"],  # lower-case, no full stop
+    "article_type": ["research article"],
     "abstract": "We study walking.", "method": "Negative binomial regression.",
-    "conclusions": ["27% more evening walking (p. 3).", "Strongest in residential areas (p. 3)."]}
+    "conclusions": ["27% more evening walking (p. 3).", "Strongest in residential areas (p. 3)."],
+    "limitations": ["Data from one city only (p. 4)."], "future_work": []}  # [] = the authors state none
 # older overviews have no Year line (taken from Published); "**Key**:" style, "(suggested)" and "not stated" handled
 old = chat.parse_overview("## Meta information\n* **Title**: Old paper\n- **Published:** Spring 2019\n"
                           "- **Keywords:** a, b (suggested)\n\n## Abstract\nNo abstract.\n\n## Method\nnot in the text\n\n"
                           "## Conclusions\n* One finding (p. 2)")
 assert old == {"title": "Old paper", "published": "Spring 2019", "year": 2019, "keywords": ["a", "b"], "keywords_suggested": True,
-               "abstract": None, "method": None, "conclusions": ["One finding (p. 2)"]}, old
+               "contribution_type": None, "research_design": None, "article_type": None,
+               "abstract": None, "method": None, "conclusions": ["One finding (p. 2)"],
+               "limitations": None, "future_work": None}, old  # None = written before these sections existed
 assert chat.parse_overview("## Meta information\n- **Year:** not stated\n- **Published:** not stated")["year"] is None
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):  # no usable reply: the upload still succeeds, with a warning
     failed = upload(pid, "x3.pdf", pdf("Another paper")).json()
 assert "overview" not in failed and "No paper overview" in failed["warning"]
+# rewriting an overview with the current skill: replaced on success, kept when the model fails or now says it's no paper
+rewrite = lambda: c.post(f"/api/projects/{pid}/docs/{paper['id']}/overview")
+replying = lambda text: lambda req, timeout: (fake_urlopen(req, timeout) if req.full_url.endswith("/api/embed")
+                                              else ndjson({"message": {"content": text}}))
+with mock.patch("chat.urllib.request.urlopen", replying(OVERVIEW.replace("27%", "28%"))):
+    assert "28% more" in rewrite().json()["overview"]
+with mock.patch("chat.urllib.request.urlopen", replying("NOT_A_PAPER")):
+    assert "28% more" in rewrite().json()["overview"]
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    assert rewrite().status_code == 502
+assert "28% more" in next(d for d in c.get(f"/api/projects/{pid}").json()["docs"] if d["id"] == paper["id"])["overview"]
+assert c.post(f"/api/projects/{pid}/docs/{uuid.uuid4()}/overview").status_code == 404
 shutil.rmtree(Path(bundled_skills_dir) / "paper-overview")
+assert rewrite().status_code == 400  # no skill to rewrite with
 for d in (paper, slides, failed):
     assert c.delete(f"/api/projects/{pid}/docs/{d['id']}").status_code == 200
 assert [p["name"] for p in c.get("/api/projects").json()] == ["Thesis"] and c.get("/api/projects").json()[0]["docs"] == 4
@@ -366,6 +426,46 @@ assert [x["project"] for x in c.get("/api/chats").json() if x["id"] == qid] == [
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     json_post(f"/api/chats/{uuid.uuid4()}/send", {"text": "hi", "project": "../../etc"}).getvalue()
 assert "evidence" not in sent[-1]["messages"][-1]["content"] and "<evidence>" not in last_prompt()
+assert "tools" not in sent[-1]  # not a project chat: no passages to search
+
+# the model can fetch more passages: drop useless ones, search again, or read the page an overview bullet cites
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    q = {"evidence": chat.retrieve(pdir, "street view imagery")[:2]}
+    assert chat.search_more(pdir, q, {"paper": "gps.pdf", "page": "1"}) == "Added passages [3] to [3] to the evidence in the question."
+    assert (q["evidence"][2]["name"], q["evidence"][2]["page"], q["evidence"][2]["text"]) == ("gps.pdf", 1, "Intro text.")
+    note = chat.search_more(pdir, q, {"query": "GPS pings Jakarta", "drop": [1, "2", 9]})
+assert note.startswith("Dropped [1][2]. Added passages [4] to [") and all(e["dropped"] for e in q["evidence"][:2]), note
+assert ("gps.pdf", 2) in [(e["name"], e["page"]) for e in q["evidence"][3:]] and not any(e.get("dropped") for e in q["evidence"][2:])
+n = len(q["evidence"])
+assert chat.search_more(pdir, q, {"paper": "gps", "page": 2}) == "No new passages found." and len(q["evidence"]) == n
+assert "No paper matches" in chat.search_more(pdir, q, {"paper": "nonexistent", "page": 1})
+assert "Give a query" in chat.search_more(pdir, q, {})
+with mock.patch("chat.MAX_EVIDENCE", 2):  # too many passages: drop some before searching again
+    assert "drop the useless ones" in chat.search_more(pdir, q, {"query": "street"}) and len(q["evidence"]) == n
+
+
+def searching_model(req, timeout):  # the model drops passage [1] and searches once, then answers
+    payload = json.loads(req.data)
+    if req.full_url.endswith("/api/embed") or payload.get("stream") is False:
+        return fake_urlopen(req, timeout)
+    sent.append(payload)
+    if payload["messages"][-1]["role"] == "user":
+        return ndjson({"message": {"content": "", "tool_calls": [
+            {"function": {"name": "search_passages", "arguments": {"query": "Jakarta", "drop": [1]}}}]}})
+    return ndjson({"message": {"content": "Found it [2]."}}, {"done": True})
+
+
+sq = str(uuid.uuid4())
+with mock.patch("chat.urllib.request.urlopen", searching_model):
+    out = json_post(f"/api/chats/{sq}/send", {"text": "street view imagery", "project": pid}).getvalue()
+events = [json.loads(line) for line in out.splitlines()]
+searched = [e for e in events if "search" in e]  # the sources panel gets the updated evidence with the search
+assert [e["search"] for e in searched] == ["Jakarta"] and searched[0]["evidence"][0]["dropped"], events
+assert "search_passages" in [t["function"]["name"] for t in sent[-2]["tools"]] and sent[-1]["messages"][-1]["role"] == "tool"
+question = c.get(f"/api/chats/{sq}").json()["messages"][0]
+assert question["evidence"][0]["dropped"] and sent[-1]["messages"][-1]["content"].startswith("Dropped [1].")
+grounded = sent[-1]["messages"][0]["content"]  # the next round's question no longer carries the dropped passage
+assert question["evidence"][0]["text"] not in grounded and "\n[1] " not in grounded and "[2] " in grounded, grounded
 
 # knowledge graph: graphify reads our page-tagged text; project chats get a query_graph tool once it exists
 import subprocess
@@ -457,18 +557,119 @@ verdicts = {d["id"]: d["topic"]["verdict"] for d in converted["docs"]}
 assert converted["kind"] == "hub" and verdicts[ids[4]] == "off topic", verdicts
 assert all(verdicts[i] == "on topic" for i in ids[:4]), verdicts
 assert ids[1] in [x["id"] for x in converted["docs"][0]["topic"]["closest"]]  # the first paper is compared with later ones too
+
+# sub-themes: papers grouped by meaning, as many groups as give the best silhouette, each named by the chat model
+v = chat.np.array([[1, .1], [1, .2], [.9, .1], [1, 0], [.1, 1], [0, 1], [.2, .9], [.1, .9]])
+assert sorted(map(sorted, chat.sub_themes(v / chat.np.linalg.norm(v, axis=1, keepdims=True)))) == [[0, 1, 2, 3], [4, 5, 6, 7]]
+themes_url = f"/api/projects/{conv}/themes"
+assert c.post(f"/api/projects/{uuid.uuid4()}/themes").status_code == 404
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):  # no one-shot model to name the groups: nothing is saved
+    assert c.post(themes_url).status_code == 502 and "themes" not in c.get(f"/api/projects/{conv}").json()
+assert c.get(f"/api/projects/{conv}/topic-graph").status_code == 404  # no topics yet
+namer = lambda req, timeout: (ndjson({"message": {"content": "**1. Street view graphs**: all map streets.\n2) GPS: pings."}})
+                              if req.full_url.endswith("/api/chat") else fake_urlopen(req, timeout))
+with mock.patch("chat.urllib.request.urlopen", namer):
+    themes = c.post(themes_url).json()["themes"]
+assert themes == [{"name": "Street view graphs", "summary": "all map streets.", "docs": ids[:4]},
+                  {"name": "GPS", "summary": "pings.", "docs": ids[4:]}], themes
+assert c.get(f"/api/projects/{conv}").json()["themes"] == themes
+assert c.get(f"/api/projects/{conv}").json()["topics"] == {}  # these papers have no overviews, so no keywords
+
+# project chats can read every paper's overview at once, grouped by sub-theme, for questions about the whole collection
+cdir = chat.project_dir(conv)
+meta = json.loads((cdir / "project.json").read_text(encoding="utf-8"))
+for d in meta["docs"][3:]:
+    d["overview"] = OVERVIEW
+meta["docs"][4]["overview"] = OVERVIEW.split("\n\n## Limitations")[0]  # written before these sections existed
+meta["themes"] = themes[:1]  # p4 joined after the sub-themes were found
+chat.save(cdir / "project.json", meta)
+digest = chat.paper_digest(cdir)
+assert "2 papers" in digest and "3 other documents have no overview" in digest, digest
+assert "## Sub-theme: Street view graphs\nall map streets.\n\n### p3\nTitle: Safety and walking (2023)" in digest, digest
+assert "\nContribution: empirical finding, method · Design: observational · Article type: research article\nMethod:" in digest
+assert "Limitations stated by the authors:\n- Data from one city only (p. 4).\nFuture work proposed by the authors: none stated" in digest
+assert digest.endswith("Limitations stated by the authors: not extracted for this paper\nFuture work proposed by the authors: not extracted for this paper"), digest
+assert "## Not in a sub-theme yet\n\n### p4" in digest and "- 27% more evening walking (p. 3)." in digest and "We study walking" not in digest
+
+
+def papers_model(req, timeout):  # the model reads the overviews once, then answers
+    payload = json.loads(req.data)
+    if req.full_url.endswith("/api/embed") or payload.get("stream") is False:
+        return fake_urlopen(req, timeout)
+    sent.append(payload)
+    if payload["messages"][-1]["role"] == "user":
+        return ndjson({"message": {"content": "", "tool_calls": [{"function": {"name": "paper_overviews", "arguments": {}}}]}})
+    return ndjson({"message": {"content": "Gaps."}}, {"done": True})
+
+
+pq = str(uuid.uuid4())
+with mock.patch("chat.urllib.request.urlopen", papers_model):
+    out = json_post(f"/api/chats/{pq}/send", {"text": "What are the gaps?", "project": conv}).getvalue()
+assert b'{"papers": true}' in out and "paper_overviews" in [t["function"]["name"] for t in sent[-2]["tools"]]
+assert sent[-1]["messages"][-1] == {"role": "tool", "content": digest, "tool_name": "paper_overviews"}, sent[-1]["messages"][-1]
+assert [m.get("papers") for m in c.get(f"/api/chats/{pq}").json()["messages"]] == [None, None, True, None]
+with mock.patch("chat.urllib.request.urlopen", papers_model):  # ticked PDFs limit the overviews too
+    json_post(f"/api/chats/{pq}/send", {"text": "And these?", "docs": [{"id": ids[4], "name": "p4.pdf"}]}).getvalue()
+ticked = sent[-1]["messages"][-1]["content"]
+assert "the 1 papers" in ticked and "### p4" in ticked and "### p3" not in ticked and "other documents" not in ticked, ticked
+for name in ("research-gaps", "conflicting-findings", "related-work-draft"):  # the bundled review skills read the overviews
+    meta, body = chat.parse_skill((chat.HERE / "skills" / "research" / name / "SKILL.md").read_text(encoding="utf-8"))
+    assert meta["name"] == name and meta["description"] and body.startswith("First call paper_overviews"), name
+
+# topics: the chat model maps each paper's keywords onto shared topics, whatever case or markdown it replies in
+docs = [{"id": "x", "overview": OVERVIEW}, {"id": "z"},
+        {"id": "y", "overview": OVERVIEW.replace("perceived safety; walking", "Feeling safe; pedestrians")}]
+reply = "perceived safety => Perceived safety\n- Feeling safe => perceived safety\n**pedestrians** => Walking.\nwalking => Walking\n"
+with mock.patch("chat.ask", return_value=reply) as asked_topics:
+    coded = chat.code_topics(docs)
+assert coded == {"x": ["Perceived safety", "Singapore", "Walking"], "y": ["Perceived safety", "Singapore", "Walking"]}, coded
+assert asked_topics.call_args[0][1] == "- perceived safety, walking, Singapore\n- Feeling safe, pedestrians, Singapore"
+with mock.patch("chat.ask") as asked_topics:  # no keywords: no model call
+    assert chat.code_topics([{"id": "z"}]) == {} and not asked_topics.called
+
+# the topic graph: hub -> sub-themes -> papers -> topics shared by two or more grouped papers, drawn by graphify's viewer
+meta = json.loads((cdir / "project.json").read_text(encoding="utf-8"))  # the second sub-theme is still left out
+meta["topics"] = {ids[2]: ["Perceived safety", "Walking"], ids[3]: ["Perceived safety", "Walking", "Singapore"],
+                  ids[4]: ["Perceived safety"]}
+G, communities, labels = chat.topic_graph(meta)
+assert sorted(G.neighbors("topic Perceived safety")) == sorted(ids[2:4])  # p4 isn't in a sub-theme yet
+assert sorted(G.neighbors("theme 0")) == sorted(["hub", *ids[:4]]) and G.nodes[ids[0]]["source_file"] == "p0.pdf"
+meta["themes"] = themes
+chat.save(cdir / "project.json", meta)
+G, communities, labels = chat.topic_graph(meta)
+assert "topic Singapore" not in G and labels[0] == "Street view graphs" and labels[-1] == "Plain"
+assert communities[0][-1] == "topic Walking" and communities[-2] == ["topic Perceived safety"]  # spans both sub-themes
+assert c.get(f"/api/projects/{uuid.uuid4()}/topic-graph").status_code == 404
+page = c.get(f"/api/projects/{conv}/topic-graph")
+html = b"".join(page.streaming_content).decode()
+assert page["Content-Security-Policy"] == "sandbox allow-scripts" and "Perceived safety" in html and "Street view graphs" in html
+assert "Singapore" not in html  # a topic of one paper connects nothing
 assert c.delete(f"/api/projects/{conv}").status_code == 200
 
 builtin = Path(bundled_skills_dir) / "example"
 builtin.mkdir()
 (builtin / "SKILL.md").write_text("---\nname: example\ndescription: Built-in example\n---\nExample instructions.")
-assert c.get("/api/skills").json() == [{"name": "example", "description": "Built-in example", "bundled": True}]
+assert c.get("/api/skills").json() == [{"name": "example", "description": "Built-in example", "bundled": True, "group": None}]
 assert c.delete("/api/skills/example").status_code == 409
 assert install("---\nname: example\ndescription: Personal override\n---\nMy instructions.").status_code == 409
 assert install("---\nname: example\ndescription: Personal override\n---\nMy instructions.", replace=True).status_code == 200
 assert chat.load_skills()["example"]["body"] == "My instructions."
 assert c.delete("/api/skills/example").status_code == 200
 assert chat.load_skills()["example"]["body"] == "Example instructions."
+
+# skills can sit in a group folder, skills/<group>/<name>/; names and /commands stay flat
+(Path(bundled_skills_dir) / "writing" / "outline").mkdir(parents=True)
+(Path(bundled_skills_dir) / "writing" / "outline" / "SKILL.md").write_text("---\nname: outline\ndescription: Outline\n---\nOutline it.")
+assert {"name": "outline", "description": "Outline", "bundled": True, "group": "writing"} in c.get("/api/skills").json()
+assert c.delete("/api/skills/outline").status_code == 409  # still built in
+assert install("---\nname: outline\ndescription: Mine\n---\nMy outline.", replace=True).status_code == 200
+assert chat.load_skills()["outline"] | {"dir": None} == {"description": "Mine", "body": "My outline.", "dir": None, "bundled": False,
+                                                       "group": "writing"}  # a personal override keeps its group
+assert c.delete("/api/skills/outline").status_code == 200 and chat.load_skills()["outline"]["bundled"]
+shutil.rmtree(Path(bundled_skills_dir) / "writing")
+with mock.patch("chat.BUNDLED_SKILLS_DIR", chat.HERE / "skills"):  # the repository's own skills are all research skills
+    assert {n: s["group"] for n, s in chat.load_skills().items() if s["bundled"]} == dict.fromkeys(
+        ("conflicting-findings", "paper-overview", "paper-summary", "related-work-draft", "research-gaps"), "research")
 
 # --- .env loading: comments, quotes, BOM and blanks handled; real environment variables win
 env = Path(tempfile.mkdtemp()) / ".env"

@@ -48,7 +48,7 @@ You need Python 3.10+ and an Ollama server you can reach.
 |---|---|
 | `chat.py` | The server: all app logic (Django in one file) |
 | `index.html` | The page you see in the browser |
-| `skills/` | Bundled example skills (`skills/<name>/SKILL.md`) |
+| `skills/` | Bundled skills, one folder per group (`skills/<group>/<name>/SKILL.md`, e.g. `skills/research/research-gaps/`) |
 | `test_chat.py` | Self-test; run it after changing the code |
 | `.env.example` | Settings template; copy to `.env` (git-ignored) and edit |
 | `requirements.txt` | Python dependencies |
