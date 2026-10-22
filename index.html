@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workstation AI</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+  :root { --bg:#fff; --side:#f9f9f9; --fg:#0d0d0d; --muted:#6b6b6b; --bubble:#f1f1f1; --border:#e3e3e3; --code:#f6f6f6; --err:#c62828; color-scheme:light dark; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#212121; --side:#171717; --fg:#ececec; --muted:#a0a0a0; --bubble:#303030; --border:#424242; --code:#2a2a2a; --err:#ef9a9a; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }  /* so id rules like #bar { display:flex } can't override hidden */
+  body { margin:0; height:100vh; display:flex; font:16px/1.65 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  aside { width:260px; flex-shrink:0; background:var(--side); padding:8px; overflow-y:auto; }
+  #new, #lib { width:100%; text-align:left; padding:8px 10px; background:none; border:0; border-radius:8px; font-weight:600; }
+  #new:hover, #lib:hover { background:var(--bubble); }
+  .list { list-style:none; margin:0; padding:0; }
+  .list li { display:flex; align-items:center; border-radius:8px; }
+  .list li:not(.group):hover, .list li.active { background:var(--bubble); }
+  .list .title { flex:1; min-width:0; text-align:left; padding:7px 10px; background:none; border:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .list .del { opacity:0; background:none; border:0; color:var(--muted); padding:0 10px; }
+  .list li:hover .del, .list .del:focus { opacity:1; }
+  #skills .title, .list li.sub .title { font-size:14px; padding:5px 10px; }
+  .list li.sub .title { padding-left:28px; }
+  #proj { margin-right:auto; }
+  .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .docs li { flex-wrap:wrap; }
+  .docs .x { margin-left:auto; }
+  .src ol { margin:6px 0 0; padding-left:24px; }
+  .src li { margin-bottom:6px; }
+  .src a { color:var(--fg); }
+  .snip { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px; }
+  .side-h, .list li.group { font-size:12px; font-weight:600; color:var(--muted); margin:16px 10px 4px; }
+  .list li.group { justify-content:space-between; }
+  .side-row { display:flex; justify-content:space-between; align-items:center; margin:16px 10px 4px; }
+  .side-row .side-h { margin:0; }
+  .mini { font-size:12px; font-weight:500; background:none; border:1px solid var(--border); border-radius:999px; padding:0 8px; color:var(--muted); }
+  .mini:hover { color:var(--fg); border-color:var(--muted); }
+  #bar { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:8px 16px; font-size:13px; color:var(--muted); }
+  select, input[type=date] { font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:2px 6px; }
+  .sum fieldset { border:0; padding:0; margin:16px 0; }
+  .sum legend { font-weight:600; margin-bottom:6px; }
+  .sum label { display:block; margin:6px 0; }
+  .indent { margin:0 0 10px 26px; }
+  .pick { max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:2px 12px; }
+  .pick:empty::before { content:'No chats in this category yet.'; color:var(--muted); font-size:14px; }
+  .primary { background:var(--fg); color:var(--bg); border:0; border-radius:999px; padding:8px 18px; font-weight:600; }
+  .muted { color:var(--muted); }
+  .chip { display:inline-block; font-size:13px; color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:1px 10px; margin:0 6px 6px 0; }
+  main { flex:1; min-width:0; display:flex; flex-direction:column; }
+  #log { flex:1; overflow-y:auto; }
+  .empty { text-align:center; margin-top:30vh; font-size:28px; font-weight:600; }
+  .msg { max-width:768px; margin:0 auto; padding:10px 24px; }
+  .user { display:flex; flex-direction:column; align-items:flex-end; }
+  .user .text { background:var(--bubble); padding:10px 18px; border-radius:22px; max-width:80%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg img { max-width:240px; max-height:240px; border-radius:12px; margin-bottom:6px; }
+  details { color:var(--muted); font-size:14px; margin-bottom:8px; }
+  details .think { white-space:pre-wrap; border-left:2px solid var(--border); padding-left:12px; }
+  pre { background:var(--code); padding:12px 14px; border-radius:8px; overflow-x:auto; }
+  code { font:14px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  :not(pre) > code { background:var(--code); padding:1px 5px; border-radius:4px; }
+  table { border-collapse:collapse; } th, td { border:1px solid var(--border); padding:4px 10px; }
+  .error { color:var(--err); }
+  .dots { color:var(--muted); }
+  #form { width:100%; max-width:768px; margin:0 auto; padding:0 16px 16px; }
+  .box { border:1px solid var(--border); border-radius:26px; padding:8px 10px 8px 16px; background:var(--bg); }
+  .box:focus-within { border-color:var(--muted); }
+  textarea:focus-visible { outline:none; }  /* the box border shows focus instead */
+  #thumbs { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  #thumbs .thumb { padding:0; border:0; background:none; }
+  #thumbs img { height:56px; border-radius:8px; display:block; }
+  #thumbs .chip { background:none; margin:0; }
+  .lib { max-width:960px; margin:0 auto; padding:24px; }
+  .lib h2 { font-size:16px; margin:28px 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:14px; }
+  .grid figure { margin:0; min-width:0; }
+  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:12px; display:block; }
+  figcaption, .docs li { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .docs { list-style:none; padding:0; margin:0; }
+  .docs li { padding:8px 0; border-bottom:1px solid var(--border); }
+  .docs a { color:var(--fg); font-size:15px; overflow-wrap:anywhere; }
+  .link { flex:1; min-width:0; text-align:left; background:none; border:0; padding:2px 0; color:var(--muted); font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .link:hover { text-decoration:underline; }
+  .x { background:none; border:0; color:var(--muted); padding:2px 6px; }
+  .x:hover { color:var(--err); }
+  textarea { width:100%; border:0; outline:none; resize:none; background:transparent; color:inherit; font:inherit; max-height:200px; padding:6px 0; }
+  .row { display:flex; justify-content:space-between; align-items:center; }
+  .row button { border:0; border-radius:50%; width:36px; height:36px; }
+  #attach { background:none; font-size:22px; }
+  #send { background:var(--fg); color:var(--bg); font-size:18px; }
+  #send:disabled { opacity:.3; cursor:default; }
+  :focus-visible { outline:2px solid #4a90e2; outline-offset:2px; }
+  .hint { text-align:center; font-size:12px; color:var(--muted); margin-top:6px; }
+  @media (max-width:700px) { aside { display:none; } }
+</style>
+</head>
+<body>
+<aside>
+  <button id="new" type="button">✎ New chat</button>
+  <button id="lib" type="button">🗂 Library</button>
+  <div class="side-row">
+    <h2 class="side-h" id="proj-h">Projects</h2>
+    <button id="newproj" class="mini" type="button" title="Create a project of PDFs to ask questions about">+ New</button>
+  </div>
+  <ul id="projects" class="list" aria-labelledby="proj-h"></ul>
+  <ul id="chats" class="list" aria-label="Chats by category"></ul>
+  <div class="side-row">
+    <h2 class="side-h" id="skills-h">Skills</h2>
+    <button id="install" class="mini" type="button" title="Install a skill from a SKILL.md file">+ Install</button>
+  </div>
+  <input id="skillfile" type="file" accept=".md" hidden>
+  <ul id="skills" class="list" aria-labelledby="skills-h"></ul>
+</aside>
+<main>
+  <div id="bar">
+    <span id="proj"></span>
+    <label for="cat">Category</label>
+    <select id="cat">
+      <option value="work">Work</option>
+      <option value="research">Research</option>
+      <option value="life">Life</option>
+      <option value="misc" selected>Miscellaneous</option>
+    </select>
+  </div>
+  <div id="log"></div>
+  <form id="form">
+    <div class="box">
+      <div id="thumbs"></div>
+      <textarea id="input" rows="1" placeholder="Message the workstation AI" aria-label="Message"></textarea>
+      <div class="row">
+        <button id="attach" type="button" aria-label="Attach images or text files" title="Attach images or text files">+</button>
+        <input id="file" type="file" multiple hidden
+               accept="image/*,.txt,.md,.csv,.tsv,.json,.py,.r,.sql,.tex,.bib,.log,.yaml,.yml,.xml,.html,.js,.ts,.css,.sh,.ipynb">
+        <button id="send" type="submit" aria-label="Send" title="Send">↑</button>
+      </div>
+    </div>
+    <div class="hint">Enter to send · Shift+Enter for a new line · + or paste for images and text files · /skill-name to force a skill</div>
+  </form>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const log = $('#log'), input = $('#input'), sendBtn = $('#send');
+const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1];
+let chatId = null, images = [], textFiles = [], controller = null, chatList = [], projects = [], currentProject = null;
+const CATS = {work: 'Work', research: 'Research', life: 'Life', misc: 'Miscellaneous'};
+const JSON_HEADERS = {'Content-Type': 'application/json', 'X-CSRFToken': csrf};
+
+const md = text => DOMPurify.sanitize(marked.parse(text));
+const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+const imgSrc = b64 => 'data:image/png;base64,' + b64;  // browsers sniff the real format
+const errorOf = async res => (await res.json().catch(() => ({}))).error ?? `Request failed (${res.status})`;
+const libUrl = it => `/api/chats/${it.chat}/${it.msg}/${it.kind}/${it.idx}`;
+const TEXT_FILE = /\.(txt|md|csv|tsv|json|py|r|sql|tex|bib|log|ya?ml|xml|html?|js|ts|css|sh|ipynb)$/i;
+const docUrl = e => `/api/projects/${e.project}/docs/${e.doc}#page=${e.page}`;
+const projectName = id => projects.find(p => p.id === id)?.name;
+
+async function loadList() {
+  [chatList, projects] = await Promise.all([fetch('/api/chats').then(r => r.json()), fetch('/api/projects').then(r => r.json())]);
+  // project chats sit under their project; chats of a deleted project fall back to their category
+  $('#projects').replaceChildren(...projects.flatMap(p => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button class="title" type="button"></button>';
+    li.firstChild.textContent = '📁 ' + p.name;
+    li.firstChild.onclick = () => showProject(p.id);
+    const chats = chatList.filter(c => c.project === p.id).map(chatItem);
+    chats.forEach(c => c.classList.add('sub'));
+    return [li, ...chats];
+  }));
+  $('#chats').replaceChildren(...Object.entries(CATS).flatMap(([cat, label]) => {
+    const chats = chatList.filter(c => c.category === cat && !projectName(c.project));
+    if (!chats.length) return [];
+    const head = document.createElement('li');
+    head.className = 'group';
+    head.textContent = label;
+    if (cat === 'work' || cat === 'research') {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mini';
+      b.textContent = '📝 Summary';
+      b.setAttribute('aria-label', `Summarise ${label} chats`);
+      b.onclick = () => showSummary(cat);
+      head.append(b);
+    }
+    return [head, ...chats.map(chatItem)];
+  }));
+}
+
+function chatItem(c) {
+  const li = document.createElement('li');
+  li.className = c.id === chatId ? 'active' : '';
+  li.innerHTML = '<button class="title" type="button"></button><button class="del" type="button" aria-label="Delete chat" title="Delete">✕</button>';
+  li.firstChild.textContent = c.title;
+  li.firstChild.onclick = () => openChat(c.id);
+  li.lastChild.onclick = async () => {
+    if (!confirm(`Delete "${c.title}"?`)) return;
+    const res = await fetch(`/api/chats/${c.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+    if (!res.ok) return alert(await errorOf(res));
+    c.id === chatId ? newChat() : loadList();
+  };
+  return li;
+}
+
+async function loadSkills() {
+  const skills = await (await fetch('/api/skills')).json();
+  $('#skills').replaceChildren(...skills.map(s => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button class="title" type="button"></button>';
+    li.firstChild.textContent = '/' + s.name;
+    li.firstChild.title = s.description;
+    li.firstChild.onclick = () => { input.value = `/${s.name} ` + input.value.replace(/^\/[\w-]+\s*/, ''); autosize(); input.focus(); };
+    if (!s.bundled) {
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.type = 'button';
+      del.title = 'Uninstall';
+      del.textContent = '✕';
+      del.setAttribute('aria-label', `Uninstall ${s.name}`);
+      del.onclick = async () => {
+        if (!confirm(`Uninstall the ${s.name} skill? Its folder will be deleted.`)) return;
+        const res = await fetch(`/api/skills/${encodeURIComponent(s.name)}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+        if (!res.ok) alert(await errorOf(res));
+        loadSkills();
+      };
+      li.append(del);
+    }
+    return li;
+  }));
+}
+
+async function installSkill(text, replace = false) {
+  const res = await fetch('/api/skills', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({text, replace})});
+  if (res.status === 409) {
+    if (confirm(`${await errorOf(res)} Replace it with this file?`)) return installSkill(text, true);
+  } else if (!res.ok) {
+    alert(await errorOf(res));
+  }
+  loadSkills();
+}
+
+function setView(chat) {  // chat view shows the category bar and composer; library/summary/project views hide them
+  $('#form').hidden = $('#bar').hidden = !chat;
+  $('#proj').textContent = currentProject ? '📁 ' + projectName(currentProject) : '';
+}
+
+async function showProject(pid) {
+  chatId = null;
+  currentProject = null;
+  setView(false);
+  const res = await fetch(`/api/projects/${pid}`);
+  if (!res.ok) { alert(await errorOf(res)); return newChat(); }
+  const p = await res.json();
+  loadList();
+  const view = document.createElement('div');
+  view.className = 'lib';
+  view.innerHTML = `<h1></h1>
+    <p class="muted">Every question in this project's chats is answered from these PDFs: the closest passages are retrieved first, and the answer cites them by page.</p>
+    <p class="actions">
+      <button type="button" class="primary" data-act="chat">New chat in project</button>
+      <button type="button" class="mini" data-act="upload">⬆ Upload PDFs</button>
+      <button type="button" class="mini" data-act="delete">Delete project</button>
+    </p>
+    <input type="file" accept=".pdf,application/pdf" multiple hidden>
+    <p class="muted" role="status"></p>
+    <h2>Documents (${p.docs.length})</h2>
+    <ul class="docs"></ul>`;
+  view.querySelector('h1').textContent = '📁 ' + p.name;
+  for (const d of p.docs) {
+    const a = document.createElement('a');
+    a.href = `/api/projects/${pid}/docs/${d.id}`;
+    a.target = '_blank';
+    a.textContent = '📄 ' + d.name;
+    const info = document.createElement('span');
+    info.textContent = `${d.pages} pages · ${d.chunks} passages` + (d.embedded ? '' : ' · keyword search only');
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'x';
+    del.textContent = '✕';
+    del.setAttribute('aria-label', `Delete ${d.name}`);
+    del.onclick = async () => {
+      if (!confirm(`Remove ${d.name} from this project?`)) return;
+      const r = await fetch(`/api/projects/${pid}/docs/${d.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+      if (!r.ok) alert(await errorOf(r));
+      showProject(pid);
+    };
+    const li = document.createElement('li');
+    li.append(a, info, del);
+    if (d.warning) { const w = document.createElement('div'); w.className = 'error'; w.textContent = d.warning; li.append(w); }
+    view.querySelector('.docs').append(li);
+  }
+  const picker = view.querySelector('input[type=file]'), status = view.querySelector('[role=status]');
+  view.querySelector('[data-act=chat]').onclick = () => newChat(pid);
+  view.querySelector('[data-act=upload]').onclick = () => picker.click();
+  picker.onchange = async () => {
+    const files = [...picker.files], failed = [];
+    for (const [i, f] of files.entries()) {  // one at a time, so progress is visible and one bad file doesn't stop the rest
+      status.textContent = `Extracting text and indexing ${i + 1} of ${files.length}: ${f.name}…`;
+      const form = new FormData();
+      form.append('pdf', f);
+      const r = await fetch(`/api/projects/${pid}/docs`, {method: 'POST', headers: {'X-CSRFToken': csrf}, body: form});
+      if (!r.ok) failed.push(`${f.name}: ${await errorOf(r)}`);
+    }
+    if (failed.length) alert('Some files were not added:\n\n' + failed.join('\n'));
+    if (view.isConnected) showProject(pid);
+  };
+  view.querySelector('[data-act=delete]').onclick = async () => {
+    if (!confirm(`Delete project "${p.name}" and its ${p.docs.length} PDFs? Its chats are kept and move to their categories.`)) return;
+    const r = await fetch(`/api/projects/${pid}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+    if (!r.ok) return alert(await errorOf(r));
+    newChat();
+  };
+  log.replaceChildren(view);
+}
+
+function renderSources(bot) {
+  const ev = bot.evidence;
+  const d = document.createElement('details');
+  d.className = 'src';
+  d.innerHTML = '<summary></summary><ol></ol>';
+  d.firstChild.textContent = ev.length ? `Sources: ${ev.length} passages retrieved from the project` : 'No passages in the project matched this question';
+  for (const e of ev) {
+    const a = document.createElement('a');
+    a.href = docUrl(e);
+    a.target = '_blank';
+    a.textContent = `${e.name} · page ${e.page}`;
+    const snip = document.createElement('div');
+    snip.className = 'snip';
+    snip.textContent = e.text;
+    const li = document.createElement('li');
+    li.title = e.text;
+    li.append(a, snip);
+    d.lastChild.append(li);
+  }
+  bot.append(d);
+}
+
+// [2] or [1, 3] in an answer -> links to the cited PDF page; numbers with no matching passage stay plain text
+const cite = (text, ev) => !ev ? text : text.replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (_, nums) =>
+  nums.split(/\s*,\s*/).map(n => ev[n - 1] ? `[[${n}]](${docUrl(ev[n - 1])})` : `[${n}]`).join(''));
+
+function addChip(bot, name) {
+  const c = document.createElement('span');
+  c.className = 'chip';
+  c.textContent = '📘 Using skill: ' + name;
+  bot.querySelector('.skills').append(c);
+}
+
+function addMessage(role, text, imgs = [], thinking = '', files = []) {
+  $('.empty')?.remove();
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  for (const b64 of imgs) { const img = new Image(); img.src = imgSrc(b64); img.alt = 'Attached image'; el.append(img); }
+  if (role === 'user') {
+    for (const f of files) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = '📄 ' + f.name; el.append(c); }
+    if (text) { const t = document.createElement('div'); t.className = 'text'; t.textContent = text; el.append(t); }
+  } else {
+    el.innerHTML = '<details hidden><summary>Thinking</summary><div class="think"></div></details><div class="skills"></div><div class="text"></div>';
+    render(el, text, thinking);
+  }
+  log.append(el);
+  return el;
+}
+
+function render(el, text, thinking) {
+  const d = el.querySelector('details');
+  d.hidden = !thinking;
+  d.querySelector('.think').textContent = thinking;
+  el.querySelector('.text').innerHTML = text ? md(cite(text, el.evidence)) : '';
+  el.querySelectorAll('.text a').forEach(a => { a.target = '_blank'; });  // never navigate away from the chat
+}
+
+async function openChat(id) {
+  controller?.abort();
+  chatId = id;
+  const chat = await (await fetch(`/api/chats/${id}`)).json();
+  currentProject = projectName(chat.project) ? chat.project : null;
+  setView(true);
+  $('#cat').value = chat.category ?? 'misc';
+  log.replaceChildren();
+  // everything after a user message (evidence, skill loads, answer rounds) shows as one answer, as it did while streaming
+  let bot = null, content = '', thinking = '', evidence = null;
+  for (const m of chat.messages) {
+    if (m.role === 'user') { addMessage('user', m.content, m.images, '', m.files); bot = null; evidence = m.evidence; continue; }
+    if (!bot) {
+      bot = addMessage('assistant', '');
+      content = thinking = '';
+      if (evidence) { bot.evidence = evidence; renderSources(bot); }
+    }
+    if (m.role === 'tool') addChip(bot, m.skill);
+    else { content += m.content; thinking += m.thinking ?? ''; render(bot, content, thinking); }
+  }
+  log.scrollTop = log.scrollHeight;
+  loadList();
+}
+
+function newChat(project = null) {
+  controller?.abort();
+  chatId = null;
+  currentProject = project;
+  setView(true);  // keeps the current category, so "New chat" from a Work chat starts another Work chat
+  log.innerHTML = '<div class="empty"></div>';
+  log.firstChild.textContent = project ? `Ask about the PDFs in 📁 ${projectName(project)}` : 'What can I help with?';
+  loadList();
+  input.focus();
+}
+
+function showSummary(cat) {
+  controller?.abort();
+  chatId = null;
+  currentProject = null;
+  setView(false);
+  loadList();
+  const view = document.createElement('form');
+  view.className = 'lib sum';
+  view.innerHTML = `<h1>${CATS[cat]} summary</h1>
+    <p class="muted">The summary is saved as a new ${CATS[cat]} chat, so you can ask follow-up questions about it.</p>
+    <fieldset><legend>What to summarise</legend>
+      <label><input type="radio" name="scope" value="all" checked> All ${CATS[cat]} chats, all time</label>
+      <label><input type="radio" name="scope" value="range"> Messages in a time range</label>
+      <div class="indent"><input type="date" name="from" aria-label="From date"> to <input type="date" name="to" aria-label="To date"></div>
+      <label><input type="radio" name="scope" value="chats"> Selected chats</label>
+      <div class="indent pick"></div>
+    </fieldset>
+    <button class="primary">Generate summary</button>`;
+  for (const c of chatList.filter(c => c.category === cat && !c.summary)) {
+    const label = document.createElement('label');
+    label.innerHTML = '<input type="checkbox" name="chat"> ';
+    label.firstChild.value = c.id;
+    label.append(c.title);
+    view.querySelector('.pick').append(label);
+  }
+  // picking a date or ticking a chat selects that option
+  view.querySelectorAll('.indent input').forEach(el => el.onchange = () => { view.elements.scope.value = el.type === 'date' ? 'range' : 'chats'; });
+  view.onsubmit = e => { e.preventDefault(); generateSummary(cat, view.elements); };
+  log.replaceChildren(view);
+}
+
+async function generateSummary(cat, f) {
+  const body = {category: cat};
+  let label = 'all time';
+  if (f.scope.value === 'range') {
+    if (!f.from.value || !f.to.value) return alert('Pick both dates.');
+    body.from = new Date(f.from.value + 'T00:00').getTime() / 1000;  // local midnight, as epoch seconds
+    body.to = new Date(f.to.value + 'T23:59:59.999').getTime() / 1000;
+    label = `${f.from.value} to ${f.to.value}`;
+  } else if (f.scope.value === 'chats') {
+    body.chats = [...document.querySelectorAll('.pick input:checked')].map(x => x.value);
+    if (!body.chats.length) return alert('Tick at least one chat.');
+    label = `${body.chats.length} selected chat${body.chats.length === 1 ? '' : 's'}`;
+  }
+  chatId = crypto.randomUUID();
+  setView(true);
+  $('#cat').value = cat;
+  log.replaceChildren();
+  addMessage('user', `Summarise my ${CATS[cat]} chats (${label}).`, [], '', [{name: `${cat}-history.md`}]);
+  await streamReply(`/api/chats/${chatId}/summary`, body);
+}
+
+async function showLibrary() {
+  chatId = null;
+  currentProject = null;
+  setView(false);
+  loadList();
+  const items = await (await fetch('/api/library')).json();
+  const imgs = items.filter(it => it.kind === 'images'), docs = items.filter(it => it.kind === 'files');
+  const lib = document.createElement('div');
+  lib.className = 'lib';
+  lib.innerHTML = `<h1>Library</h1><h2>Images (${imgs.length})</h2><div class="grid"></div>` +
+    `<h2>Text files (${docs.length})</h2><ul class="docs"></ul>`;
+  for (const it of imgs) {
+    const a = document.createElement('a');
+    a.href = libUrl(it);
+    a.target = '_blank';
+    const img = new Image();
+    img.loading = 'lazy';
+    img.src = a.href;
+    img.alt = `Image from "${it.title}"`;
+    a.append(img);
+    const fig = document.createElement('figure'), cap = document.createElement('figcaption');
+    cap.append(...libControls(it, 'this image'));
+    fig.append(a, cap);
+    lib.querySelector('.grid').append(fig);
+  }
+  for (const it of docs) {
+    const a = document.createElement('a');
+    a.href = libUrl(it);
+    a.target = '_blank';
+    a.textContent = '📄 ' + it.name;
+    const size = document.createElement('span');
+    size.textContent = it.size < 1024 ? `${it.size} B` : `${(it.size / 1024).toFixed(1)} KB`;
+    const li = document.createElement('li');
+    li.append(a, size, ...libControls(it, it.name));
+    lib.querySelector('.docs').append(li);
+  }
+  log.replaceChildren(lib);
+}
+
+function libControls(it, label) {  // "open its chat" link + delete button, shared by images and files
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'link';
+  open.textContent = it.title;
+  open.title = 'Open chat';
+  open.onclick = () => openChat(it.chat);
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'x';
+  del.textContent = '✕';
+  del.title = 'Delete';
+  del.setAttribute('aria-label', `Delete ${label}`);
+  del.onclick = async () => {
+    if (!confirm(`Delete ${label} from "${it.title}"? The model will no longer see it.`)) return;
+    const res = await fetch(libUrl(it), {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+    if (!res.ok) alert(await errorOf(res));
+    showLibrary();
+  };
+  return [open, del];
+}
+
+function setBusy(busy) {
+  sendBtn.textContent = busy ? '■' : '↑';
+  sendBtn.setAttribute('aria-label', busy ? 'Stop' : 'Send');
+  sendBtn.title = busy ? 'Stop' : 'Send';
+  $('#cat').disabled = busy;  // the server refuses edits to a chat that is still answering
+}
+
+async function send() {
+  const text = input.value.trim();
+  if (!text && !images.length && !textFiles.length) return;
+  chatId ??= crypto.randomUUID();
+  const imgs = images, docs = textFiles;
+  images = []; textFiles = []; renderThumbs();
+  input.value = ''; autosize();
+  addMessage('user', text, imgs, '', docs);
+  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject});
+}
+
+async function streamReply(url, body) {
+  const bot = addMessage('assistant', '');
+  bot.querySelector('.text').innerHTML = '<span class="dots">●</span>';
+  log.scrollTop = log.scrollHeight;
+  controller = new AbortController();
+  setBusy(true);
+  let content = '', thinking = '';
+  try {
+    const res = await fetch(url, {method: 'POST', signal: controller.signal, headers: JSON_HEADERS, body: JSON.stringify(body)});
+    if (!res.ok) throw new Error(await errorOf(res));
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += value;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const d = JSON.parse(line);
+        if (d.error) throw new Error(d.error);
+        if (d.skill) addChip(bot, d.skill);
+        if (d.evidence) { bot.evidence = d.evidence; renderSources(bot); }
+        content += d.message?.content ?? '';
+        thinking += d.message?.thinking ?? '';
+      }
+      const stick = nearBottom();
+      render(bot, content, thinking);
+      if (!content) bot.querySelector('.text').innerHTML = '<span class="dots">Thinking…</span>';
+      if (stick) log.scrollTop = log.scrollHeight;
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      const p = document.createElement('p');
+      p.className = 'error';
+      p.textContent = e.message;
+      bot.append(p);
+    }
+  } finally {
+    bot.querySelector('.dots')?.remove();
+    controller = null;
+    setBusy(false);
+    loadList();
+  }
+}
+
+function addFiles(files) {
+  for (const f of files) {
+    const r = new FileReader();
+    if (f.type.startsWith('image/')) {
+      r.onload = () => { images.push(r.result.split(',')[1]); renderThumbs(); };
+      r.readAsDataURL(f);
+    } else if (f.type.startsWith('text/') || TEXT_FILE.test(f.name)) {
+      // shortcut: the whole file is inlined into the prompt (500 KB cap); switch to chunked retrieval for bigger files
+      if (f.size > 500_000) { alert(`${f.name} is too large (max 500 KB) to fit in the model's context.`); continue; }
+      r.onload = () => { textFiles.push({name: f.name, text: r.result}); renderThumbs(); };
+      r.readAsText(f);
+    } else {
+      alert(`${f.name}: only images and text files can be attached.`);
+    }
+  }
+}
+
+function renderThumbs() {
+  const imgs = images.map((b64, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'thumb';
+    b.title = 'Remove image';
+    b.innerHTML = `<img src="${imgSrc(b64)}" alt="Attached image ${i + 1}, click to remove">`;
+    b.onclick = () => { images.splice(i, 1); renderThumbs(); };
+    return b;
+  });
+  const docs = textFiles.map((f, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.title = 'Remove file';
+    b.textContent = `📄 ${f.name} ✕`;
+    b.onclick = () => { textFiles.splice(i, 1); renderThumbs(); };
+    return b;
+  });
+  $('#thumbs').replaceChildren(...imgs, ...docs);
+}
+
+function autosize() { input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px'; }
+
+$('#form').onsubmit = e => { e.preventDefault(); controller ? controller.abort() : send(); };
+input.onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!controller) send(); }
+};
+input.oninput = autosize;
+input.onpaste = e => addFiles(e.clipboardData.files);
+$('#attach').onclick = () => $('#file').click();
+$('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('#new').onclick = () => newChat();  // not newChat directly: it would receive the click event as the project
+$('#newproj').onclick = async () => {
+  const name = prompt('Project name');
+  if (!name?.trim()) return;
+  const res = await fetch('/api/projects', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({name})});
+  if (!res.ok) return alert(await errorOf(res));
+  showProject((await res.json()).id);
+};
+$('#lib').onclick = showLibrary;
+$('#install').onclick = () => $('#skillfile').click();
+$('#skillfile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) installSkill(await f.text());
+};
+$('#cat').onchange = async () => {
+  const saved = chatList.find(c => c.id === chatId);
+  if (!saved) return;  // unsaved new chat: the category goes with its first message
+  const res = await fetch(`/api/chats/${chatId}`, {method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({category: $('#cat').value})});
+  if (!res.ok) { alert(await errorOf(res)); $('#cat').value = saved.category; }
+  loadList();
+};
+newChat();
+loadSkills();
+</script>
+</body>
+</html>

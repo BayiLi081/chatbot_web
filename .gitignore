@@ -1,0 +1,9 @@
+# personal copies of the manual (private hostnames, paths)
+MANUAL_*.md
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example
