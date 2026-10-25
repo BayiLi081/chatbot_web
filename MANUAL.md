@@ -1,4 +1,4 @@
-# Workstation AI: User Manual
+# PAI (Personal Assistant AI): User Manual
 
 A local web app for chatting with an Ollama model. It supports text and image chats, text attachments, skills, chat categories and summaries, and PDF projects with page citations.
 
@@ -96,6 +96,8 @@ On Windows PowerShell use `copy .env.example .env`. See [Settings](#12-settings)
 
 For long conversations, files, or summaries, configure Ollama's context window according to its documentation and the available memory on the model server. A larger context uses more memory.
 
+Then set `OLLAMA_CONTEXT_LENGTH` in `.env` to the same number of tokens (default 32768). The app does not change the server's context window; it only uses this number to decide when to turn on the compact button ([Compacting a long chat](#compacting-a-long-chat)).
+
 ---
 
 ## 3. Starting and stopping the app
@@ -125,17 +127,19 @@ For long conversations, files, or summaries, configure Ollama's context window a
 
 ## 4. Chatting
 
-The **dock** at the bottom of the window holds **💬 Chats** (shows or hides the chat list on the left), **✎ New chat**, **📁 Projects**, **📚 Learning hubs**, **🧩 Skills** and **🗂 Library**. Projects, hubs and skills pop up above their icon; click an item to open it, or click elsewhere (or press Esc) to close. The chat list on the left holds only standalone chats; on a phone-width screen it floats over the page.
+The **sidebar** on the left holds **✎ New chat**, **📁 Projects**, **📚 Learning hubs**, **🧩 Skills** and **🗂 Library**, with the chat list below them. Projects, hubs and skills pop out beside their row; click an item to open it, or click elsewhere (or press Esc) to close. The chat list holds only standalone chats. The **◫** icon at the top collapses the sidebar to a narrow row of icons; on a phone-width screen the open sidebar floats over the page.
+
+A new chat starts with the message box in the middle of the screen; it moves to the bottom once you send the first message.
 
 | Action | How |
 |---|---|
 | Send | Type, then **Enter** (or the ↑ button) |
 | New line | **Shift+Enter** |
 | Stop an answer | The ■ button (the send button while answering). The partial answer is kept. |
-| Start a new chat | **✎ New chat** in the dock |
+| Start a new chat | **✎ New chat** in the sidebar |
 | Open an old chat | Click it in the chat list on the left |
 | Delete a chat | Hover it in the chat list, then **✕** (asks first) |
-| Hide or show the chat list | **💬 Chats** in the dock (remembered in this browser) |
+| Collapse or expand the sidebar | The **◫** icon at its top (remembered in this browser) |
 
 - **Answers stream in** as they are written and are formatted (headings, lists, tables, code blocks). Links in answers open in a new tab.
 - **Thinking:** the model reasons before answering. Click **Thinking** above an answer to read its reasoning. The default thinking level is `max`, so a hard question can take a few minutes, especially the first one after the model loads.
@@ -200,7 +204,7 @@ A project is a collection of PDFs. Every question in a project chat is answered 
 
 ### 8.1 Create a project and add PDFs
 
-1. In the dock, click **📁 Projects**, then **+ New**, and enter a name.
+1. In the sidebar, click **📁 Projects**, then **+ New**, and enter a name.
 2. On the project page, click **⬆ Upload papers** and pick one or more files: PDF, TXT, Markdown, HTML or EPUB. Non-PDF files are converted to PDF, so they open and are cited by page like the rest (HTML loses its images and links). A project holds **at most 50 PDFs**. The *Documents (12 of 50)* heading shows how many it has.
 3. Wait for *"Extracting text and indexing 2 of 5: …"* to finish. Each PDF is:
    - **Extracted:** its text is read page by page.
@@ -228,7 +232,7 @@ To ask about specific PDFs only, click **📑 All PDFs** next to **+** in the me
 
 A citation number with no matching passage (the model made it up) stays plain, unlinked text. Treat that claim with suspicion.
 
-Project chats are listed under their project in the dock's **📁 Projects** (and **📚 Learning hubs**), not in the chat list. They also have a category, and are included in Work/Research summaries if they're in those categories.
+Project chats are listed under their project in the sidebar's **📁 Projects** (and **📚 Learning hubs**), not in the chat list. They also have a category, and are included in Work/Research summaries if they're in those categories.
 
 ### 8.3 Tips for good answers
 
@@ -253,7 +257,7 @@ This graph maps everything the model finds in the full text. A learning hub also
 
 A **learning hub** is a project for the papers of one literature review. It works like a project (chats with page citations, paper overviews, JSON export, knowledge graph), and adds a **topic check**: each new paper is compared with the papers already in the hub, so off-topic papers stand out before they muddy the review.
 
-1. In the dock, click **📚 Learning hubs**, then **+ New**, and name the hub after the review topic. Hubs are marked **📚**.
+1. In the sidebar, click **📚 Learning hubs**, then **+ New**, and name the hub after the review topic. Hubs are marked **📚**.
 2. Upload papers as in [section 8.1](#81-create-a-project-and-add-pdfs). After its overview is written, each paper's title, keywords, abstract and method (or its opening text, if it has no overview) are embedded and compared with every earlier paper in the hub.
 3. Under each paper, **🧭** shows the result, e.g. *🧭 On topic · fit 0.75 (this hub's papers typically 0.72) · closest: Lu 2019 … (0.68), Tan 2023 … (0.66)*:
    - **Fit** is the paper's similarity to the centre of the hub's earlier papers. **Typical** is how well those papers fit each other, so the verdict adapts to how broad the hub is.
@@ -287,13 +291,13 @@ These skills first read every paper's overview (shown as **Read all paper overvi
 
 ## 9. Skills
 
-A skill is a set of instructions for a particular kind of task (e.g. how to summarise a paper). Installed skills are listed under **🧩 Skills** in the dock. Five are included: `paper-summary`; `paper-overview`, which also runs by itself on every PDF uploaded to a project ([section 8.1](#81-create-a-project-and-add-pdfs)); and the review skills `research-gaps`, `conflicting-findings` and `related-work-draft`, for project and hub chats ([section 8.5](#85-learning-hubs-collections-for-a-literature-review)).
+A skill is a set of instructions for a particular kind of task (e.g. how to summarise a paper). Installed skills are listed under **🧩 Skills** in the sidebar. Seven are included: `paper-summary`; `paper-overview`, which also runs by itself on every PDF uploaded to a project ([section 8.1](#81-create-a-project-and-add-pdfs)); the review skills `research-gaps`, `conflicting-findings` and `related-work-draft`, for project and hub chats ([section 8.5](#85-learning-hubs-collections-for-a-literature-review)); and the Writing library's `writing-style-profile`, which runs by itself, and `write-in-my-style`. [`skills/CATALOG.md`](skills/CATALOG.md) lists them all with what each does and when it is loaded.
 
-Skills are grouped by folder: all five included skills are in `skills/research/` and are listed under **Research** in the panel. To start another group, add a folder such as `skills/writing/<skill-name>/SKILL.md`. It appears under its own heading, with no code change. The group is not part of a skill's name, so `/research-gaps` stays `/research-gaps`. Skills installed through the app are listed under **Other**, except one that replaces an included skill, which stays in that skill's group.
+Skills are grouped by folder: the included skills are in `skills/research/` and `skills/writing/` and are listed under **Research** and **Writing** in the panel. To start another group, add a folder such as `skills/writing/<skill-name>/SKILL.md`. It appears under its own heading, with no code change. The group is not part of a skill's name, so `/research-gaps` stays `/research-gaps`. Skills installed through the app are listed under **Other**, except one that replaces an included skill, which stays in that skill's group.
 
 ### 9.1 Using skills
 
-- **Automatically:** the model sees each skill's name and description. When your message matches one, it loads that skill's instructions and follows them. The answer shows **📘 Using skill: name**.
+- **Automatically:** with every message the model gets a skill catalog: a table per group giving each skill's name, its triggers ("Load it when") and its description. When your message matches one or more skills, it loads their instructions and follows them. The answer shows **📘 Using skill: name**. Skills whose triggers are `automatic` run on uploads only and are left out of the catalog. Hover a skill under **🧩 Skills** to see its triggers.
 - **On purpose:** start your message with `/skill-name`, e.g. `/paper-summary` plus a screenshot of a paper. Clicking a skill under **🧩 Skills** types this for you.
 
 ### 9.2 Installing, updating and removing
@@ -309,6 +313,7 @@ Skills are grouped by folder: all five included skills are in `skills/research/`
 ---
 name: meeting-notes
 description: Turn rough meeting notes into minutes with decisions and actions.
+triggers: write up the meeting; meeting minutes; action items from these notes; 会议纪要
 ---
 Write the minutes with these headings: Attendees, Decisions, Action items (owner + due date), Open questions.
 Keep each bullet to one line. Never invent names or dates that are not in the notes.
@@ -317,8 +322,10 @@ Keep each bullet to one line. Never invent names or dates that are not in the no
 Rules:
 - The file must start with the `---` header block.
 - `name`: lowercase letters, digits and hyphens only (it becomes the folder name).
-- `description`: one line saying **when** to use the skill. The model chooses skills from this line, so make it specific.
-- Header values must each fit on one line.
+- `description`: one line saying **what** the skill does.
+- `triggers` (optional): one line saying **when** to load it: the requests, phrases (in any language) and settings that call for it, separated by semicolons, and which other skill to load with it. The model chooses skills mainly from this line, so make it specific. Without it, the model goes by the description. Write `triggers: automatic` for a skill the app runs by itself, so it is kept out of chats.
+- Header values must each fit on one line, and must not start or end with a quotation mark.
+- After changing a bundled skill's header, run `python chat.py catalog` to rewrite `skills/CATALOG.md`; `python test_chat.py` fails until you do.
 - Below the header, write the instructions the model should follow.
 
 Limits:
@@ -329,13 +336,15 @@ Limits:
 
 ## Compacting a long chat
 
-Click **Compact** in the chat header or type `/compact` (optionally followed by what to keep, e.g. `/compact keep the page numbers`). The model summarises the chat so far and from then on sees that summary instead of the earlier messages, which frees up its context window. The earlier messages stay visible above an expandable **Conversation compacted** note. If the model is unreachable, the chat is left unchanged.
+Click the **compact** button next to **+** in the message box, or type `/compact` (optionally followed by what to keep, e.g. `/compact keep the page numbers`). The model summarises the chat so far and from then on sees that summary instead of the earlier messages, which frees up its context window. The earlier messages stay visible above an expandable **Conversation compacted** note. If the model is unreachable, the chat is left unchanged.
+
+The button stays greyed out until the chat nears the model's context window, then turns amber: that is when the app estimates (at about 4 characters a token) that the next question will fill three quarters of `OLLAMA_CONTEXT_LENGTH` ([setup step 2.4](#24-optional-context-size)). Typing `/compact` works at any time.
 
 ---
 
 ## 10. Library
 
-**🗂 Library** in the dock shows every attachment from every chat:
+**🗂 Library** in the sidebar shows every attachment from every chat:
 - **Images** as a grid. Click an image to open it full size.
 - **Text files** as a list. Click a name to open it.
 - Click the **chat title** under an item to jump to that chat.
@@ -356,9 +365,11 @@ You can't delete anything from a chat that is still answering. Stop the answer o
 | Personal skills installed through the app | `~/.local/share/ollama_web/skills/` |
 | Bundled example skills | `skills/` in the repository, one folder per group (e.g. `skills/research/`) |
 
-The default data directory is under the current user's home directory. Set `CHAT_DIR`, `PROJECT_DIR`, or `SKILLS_DIR` in `.env` to change the corresponding locations. On Windows, check the actual home directory and paths for the Python environment you use.
+Everything you submit (messages, images, text files, uploaded papers, installed skills) and everything made from it (overviews, search indexes, knowledge graphs, summaries) is saved in this one data directory on the computer running the app. Set `DATA_DIR` in `.env` to move all of it, or `CHAT_DIR`, `PROJECT_DIR`, or `SKILLS_DIR` to move one part. On Windows, check the actual home directory and paths for the Python environment you use. Under WSL, `~/.local/share` is on the WSL disk, which OneDrive does not sync.
 
-- **Sharing:** the default chat, project, and installed-skill folders are outside the repository, so normal Git commits do not include them. Avoid overriding these locations to a shared or synced folder if the content is sensitive.
+- **Keep it out of synced folders:** OneDrive, Dropbox, iCloud and similar upload whatever is in their folders to the cloud. The repository folder may be one of them, so the data directory is deliberately outside it. If a data folder is inside OneDrive, the app prints a warning when it starts.
+- **Sharing:** the data directory is outside the repository, so normal Git commits do not include it. `.gitignore` also excludes `data/`, `chats/`, `projects/`, PDFs and backups in case a setting ever points inside the repository.
+- **Knowledge graphs:** graphify runs inside each project's folder, and the app turns off graphify's optional question log (which would otherwise go to `~/.cache`).
 - **What the Ollama server receives:** each message sends the entire chat history, including saved images and text attachments. Project questions also send matching passages from the PDFs. This is intentional so the model can answer; use only an Ollama server you trust. The server operator may have access to prompts, and server logs, backups, or monitoring may retain them.
 - **Browser CDN:** Markdown libraries are loaded by the browser from jsDelivr. The app does not intentionally send chat contents to the CDN; see the CDN note in [How it fits together](#1-how-it-fits-together).
 - **Backups:** chat and project folders contain private material and may be the only copy. Back them up only to a location you trust, e.g.:
@@ -386,6 +397,8 @@ OLLAMA_THINK=high python chat.py runserver
 | `OLLAMA_MODEL` | `qwen3:latest` | Chat model installed on the Ollama server; choose one with tools support for skills and vision support for images |
 | `OLLAMA_THINK` | `max` | Thinking level: `low`, `medium`, `high`, `max`, `true` or `false`. The CLI's `xhigh` is **not** accepted by the API. |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embedding model used to search PDFs by meaning. If you change it, re-upload existing PDFs. |
+| `OLLAMA_CONTEXT_LENGTH` | `32768` | The Ollama server's context window in tokens; set it to match the server. Only decides when the compact button turns on. |
+| `DATA_DIR` | `~/.local/share/ollama_web` | Where everything you submit is saved (chats, projects, installed skills). Keep it out of OneDrive and other synced folders. |
 | `CHAT_DIR` | `~/.local/share/ollama_web/chats` | Where chats are saved |
 | `PROJECT_DIR` | `~/.local/share/ollama_web/projects` | Where projects are saved |
 | `SKILLS_DIR` | `~/.local/share/ollama_web/skills` | Where personal skills installed through the app are saved |

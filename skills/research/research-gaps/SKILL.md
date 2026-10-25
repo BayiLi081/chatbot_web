@@ -1,6 +1,7 @@
 ---
 name: research-gaps
-description: Find research gaps across the papers of a learning hub or project, from the limitations and future work their authors state and from what the collection leaves out. Use for "what are the gaps", "what is missing", "what should I study next" or "future work".
+description: Find research gaps across the papers of a learning hub or project, from the limitations and future work their authors state and from what the collection leaves out.
+triggers: In a project or hub chat - what are the gaps; what is missing; what should I study next; future work; 研究空白; 研究缺口; 未来研究方向
 ---
 First call paper_overviews to read every paper in the collection. The evidence passages were retrieved for the question's wording, so they rarely hold limitations: drop the ones that don't help when you first call search_passages.
 

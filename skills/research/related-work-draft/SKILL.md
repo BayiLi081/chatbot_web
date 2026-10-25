@@ -1,6 +1,7 @@
 ---
 name: related-work-draft
-description: Draft a related-work or literature-review section from the papers of a learning hub or project, organised by sub-theme, with a citation for every claim. Use for "write the related work", "draft a literature review" or "summarise the literature for my paper".
+description: Draft a related-work or literature-review section from the papers of a learning hub or project, organised by sub-theme, with a citation for every claim.
+triggers: In a project or hub chat - write the related work; draft a literature review; summarise the literature for my paper; 文献综述; 相关工作; 文獻回顧. Load write-in-my-style with it
 ---
 First call paper_overviews to read every paper in the collection. Use the evidence passages as well where they add detail.
 

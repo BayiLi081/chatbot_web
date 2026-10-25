@@ -3,163 +3,446 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Workstation AI</title>
+<title>PAI — Personal Assistant AI</title>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 <style>
-  :root { --bg:#fff; --side:#f9f9f9; --fg:#0d0d0d; --muted:#6b6b6b; --bubble:#f1f1f1; --border:#e3e3e3; --code:#f6f6f6; --err:#c62828; color-scheme:light dark; }
+  /* Every colour comes from these tokens; --accent marks primary actions, selection, focus and today.
+     Surfaces are frosted glass over a soft ambient backdrop: --surface for panels and cards, --surface-strong for layers
+     that float above the page (flyouts, dialogs, the composer), --field for inputs. --line divides content inside a
+     surface, --border outlines controls, and --edge is the bright rim that makes glass read as glass. */
+  :root { color-scheme:light dark; accent-color:var(--accent);
+    --bg:#eef1f7; --fg:#11141b; --muted:#5b6170; --err:#c62828; --warn:#f5a623;
+    --accent:#2f62e6; --on-accent:#fff; --on-accent-icon:brightness(0) invert(1);
+    --accent-fill:linear-gradient(180deg, color-mix(in srgb, var(--accent) 84%, #fff), var(--accent));
+    --ring:color-mix(in srgb, var(--accent) 24%, transparent); --user-bubble:color-mix(in srgb, var(--accent) 11%, transparent);
+    --surface:rgba(255,255,255,.55); --surface-strong:rgba(255,255,255,.82); --field:rgba(255,255,255,.62);
+    --hover:rgba(17,20,27,.055); --selected:rgba(255,255,255,.9);
+    --line:rgba(17,20,27,.08); --border:rgba(17,20,27,.13); --edge:rgba(255,255,255,.72); --sheen:rgba(255,255,255,.65);
+    --code:rgba(255,255,255,.6); --scroll:rgba(17,20,27,.2); --scrim:rgba(12,16,28,.26);
+    --shadow:0 1px 2px rgba(20,28,48,.05), 0 12px 32px -14px rgba(20,28,48,.22);
+    --shadow-lg:0 2px 8px rgba(20,28,48,.06), 0 32px 72px -24px rgba(20,28,48,.4);
+    --blur:blur(24px) saturate(170%);
+    --todo:#d5a000; --todo-bg:rgba(245,196,0,.26); --todo-fg:#574300; --deadline:#d93025;
+    --check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+    --ambient:radial-gradient(44rem 34rem at 6% -4%, rgba(118,156,255,.42), transparent 70%),
+      radial-gradient(40rem 32rem at 96% 4%, rgba(196,156,255,.32), transparent 70%),
+      radial-gradient(48rem 36rem at 80% 104%, rgba(255,178,142,.3), transparent 70%),
+      radial-gradient(42rem 32rem at 10% 100%, rgba(110,214,196,.28), transparent 70%); }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#212121; --side:#171717; --fg:#ececec; --muted:#a0a0a0; --bubble:#303030; --border:#424242; --code:#2a2a2a; --err:#ef9a9a; }
-    .icon { filter:invert(.72); }
+    :root { --bg:#0c0f16; --fg:#e9ebf1; --muted:#9ba2b2; --err:#ef9a9a;
+      --accent:#8fb0ff; --on-accent:#0b1020; --on-accent-icon:brightness(0); --user-bubble:color-mix(in srgb, var(--accent) 17%, transparent);
+      --surface:rgba(30,34,46,.5); --surface-strong:rgba(28,32,44,.84); --field:rgba(255,255,255,.05);
+      --hover:rgba(255,255,255,.06); --selected:rgba(255,255,255,.11);
+      --line:rgba(255,255,255,.07); --border:rgba(255,255,255,.12); --edge:rgba(255,255,255,.09); --sheen:rgba(255,255,255,.05);
+      --code:rgba(0,0,0,.28); --scroll:rgba(255,255,255,.2); --scrim:rgba(0,0,0,.5);
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 32px -14px rgba(0,0,0,.6);
+      --shadow-lg:0 2px 8px rgba(0,0,0,.35), 0 32px 72px -24px rgba(0,0,0,.75);
+      --todo-bg:rgba(245,196,0,.18); --todo-fg:#ffe58a;
+      --check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b1020' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+      --ambient:radial-gradient(44rem 34rem at 6% -4%, rgba(70,110,255,.3), transparent 70%),
+        radial-gradient(40rem 32rem at 96% 4%, rgba(150,90,255,.22), transparent 70%),
+        radial-gradient(48rem 36rem at 80% 104%, rgba(255,110,150,.12), transparent 70%),
+        radial-gradient(42rem 32rem at 10% 100%, rgba(30,190,170,.16), transparent 70%); }
+    .icon { filter:invert(1); }  /* the icons' #666 stroke becomes #999, close to --muted as #666 is in light mode */
   }
-  * { box-sizing: border-box; }
+  /* without blur, or when the system asks for less transparency, panels turn nearly opaque */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) { :root { --surface:var(--surface-strong); } }
+  @media (prefers-reduced-transparency: reduce) { :root { --surface:var(--surface-strong); --blur:none; } }
+
+  * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent; }
   [hidden] { display:none !important; }  /* so id rules like #bar { display:flex } can't override hidden */
-  body { margin:0; height:100vh; padding-bottom:76px; display:flex; font:16px/1.65 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  ::selection { background:color-mix(in srgb, var(--accent) 26%, transparent); }
+  body { margin:0; height:100vh; height:100dvh; display:flex; font:16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    color:var(--fg); background:var(--ambient), var(--bg); -webkit-font-smoothing:antialiased; }
   button { font:inherit; color:inherit; cursor:pointer; }
-  aside { width:260px; flex-shrink:0; background:var(--side); padding:8px; overflow-y:auto; border-radius:0 0 12px 0; }
+  a { color:var(--accent); text-underline-offset:2px; }
+  h1, h2, h3, .brand, .empty { letter-spacing:-.015em; }
+  /* glass: panels and cards; layers that float above the page get the stronger fill and the larger shadow */
+  :where(aside, .stack, .box, .lib, .cal-grid, .cal-agenda, .todo-nav, .todo-weekly, .todo-items:has(.todo-row), .daystreak-card, .notes-nav, .notes-pages, .notes-page,
+    .modal, .event-editor, .handoff-dialog) { background:var(--surface); border:1px solid var(--edge); box-shadow:var(--shadow);
+    -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); }
+  :where(.stack, .box, .modal, .event-editor, .handoff-dialog) { background:var(--surface-strong); box-shadow:var(--shadow-lg); }
+  .icon-btn, .nav-btn, .list li, .todo-nav button, .row button, .mini, .primary, .ghost, .x, .cal-date, .cal-event, .todo-row, .handoff-links a, .notes-nav button, .notes-item {
+    transition:background-color .15s, border-color .15s, box-shadow .15s, color .15s, filter .15s; }
+
+  /* sidebar: a floating glass panel that collapses to an icon rail; Projects, Learning hubs and Skills fly out beside their row */
+  aside { width:260px; flex-shrink:0; display:flex; flex-direction:column; gap:2px; margin:10px 0 10px 10px; padding:10px 8px;
+    border-radius:22px; overflow:hidden auto; transition:width .2s ease; }
+  body.collapsed aside { width:60px; }  /* also main's phone-width margin */
+  body.collapsed :is(.brand, #nav span, #chats) { display:none; }
+  .side-top { display:flex; align-items:center; justify-content:space-between; padding:2px 0 10px 10px; }
+  body.collapsed .side-top { justify-content:center; padding-left:0; }
+  .brand { font-weight:600; white-space:nowrap; }
+  .icon-btn { display:grid; place-items:center; width:36px; height:36px; padding:0; border:0; border-radius:12px; background:none; }
+  .icon-btn:hover, .nav-btn:hover, .nav-btn[aria-expanded=true] { background:var(--hover); }
+  .icon-btn .icon, .nav-btn .icon { width:20px; height:20px; }
+  .nav-btn { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:0; border-radius:12px;
+    background:none; text-align:left; white-space:nowrap; font-size:14px; }
+  #chats { margin-top:8px; }
   #chats:empty::before, .stack .list:empty::before { content:attr(data-empty); display:block; padding:6px 10px; font-size:14px; color:var(--muted); }
-  /* macOS-style dock: floating, centred, icons lift on hover, a dot marks what is open */
-  #bottom-bar { position:fixed; bottom:8px; left:50%; transform:translateX(-50%); z-index:5; display:flex; align-items:flex-end; gap:12px; }
-  #dock { display:flex; gap:2px; padding:6px 8px;
-    border:1px solid var(--border); border-radius:18px; background:color-mix(in srgb, var(--side) 85%, transparent);
-    backdrop-filter:blur(14px); box-shadow:0 6px 24px rgba(0,0,0,.18); }
-  #dock button { display:flex; flex-direction:column; align-items:center; background:none; border:0; border-radius:12px;
-    padding:2px 10px 6px; line-height:1.25; position:relative; transition:transform .15s ease; }
   .icon { width:1em; height:1em; display:inline-block; flex:none; vertical-align:-.15em; }
-  .icon-label { display:inline-flex; align-items:center; gap:.4em; }
-  #dock .icon { width:28px; height:28px; margin:1px 0 2px; }
-  #dock button span { font-size:11px; color:var(--muted); white-space:nowrap; }
-  #dock button:hover, #dock button:focus-visible { transform:translateY(-6px) scale(1.12); }
-  #dock button[aria-expanded=true]::after, #dock button[aria-pressed=true]::after { content:''; position:absolute; bottom:0;
-    width:4px; height:4px; border-radius:50%; background:var(--fg); }
-  .stack { position:fixed; bottom:84px; transform:translateX(-50%); z-index:5; width:320px; max-width:calc(100vw - 16px);
-    max-height:60vh; overflow-y:auto; padding:4px 8px 8px; border:1px solid var(--border); border-radius:14px;
-    background:var(--side); box-shadow:0 6px 24px rgba(0,0,0,.18); }
+  .icon-label > .icon { margin-right:.4em; }  /* inline, not flex, so long labels still end in an ellipsis */
+  .stack { position:fixed; z-index:5; width:320px; max-width:calc(100vw - 16px);
+    max-height:60vh; overflow-y:auto; padding:6px 8px 8px; border-radius:18px; animation:pop .14s ease-out; }
   .list { list-style:none; margin:0; padding:0; }
-  .list li { display:flex; align-items:center; border-radius:8px; }
-  .list li:not(.group):hover, .list li.active { background:var(--bubble); }
-  .list .title { flex:1; min-width:0; text-align:left; padding:7px 10px; background:none; border:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .list li { display:flex; align-items:center; border-radius:12px; }
+  .list li:not(.group, .active):hover { background:var(--hover); }
+  /* the open view, chat and to-do list: a raised pane of brighter glass */
+  .nav-btn[aria-current=page], .list li.active, .todo-nav button.active, .notes-nav button.active, .notes-item.active { background:var(--selected); box-shadow:0 1px 2px rgba(20,28,48,.08), inset 0 0 0 1px var(--edge); }
+  .list .title { flex:1; min-width:0; text-align:left; padding:7px 10px; background:none; border:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; }
   .list .del { opacity:0; background:none; border:0; color:var(--muted); padding:0 10px; }
   .list li:hover .del, .list .del:focus { opacity:1; }
-  #skills .title, .list li.sub .title { font-size:14px; padding:5px 10px; }
+  .list .del:hover { color:var(--err); }
+  #skills .title, .list li.sub .title { padding:5px 10px; }
   .list li.sub .title { padding-left:28px; }
-  #proj { margin-right:auto; }
-  #docpick { position:relative; margin:0 auto 0 4px; font-size:13px; }  /* auto: keeps it beside + and send on the right */
-  #docpick summary { list-style:none; cursor:pointer; padding:3px 10px; }
-  #docpick summary::-webkit-details-marker { display:none; }
-  #docpick .pick { position:absolute; bottom:100%; left:0; margin-bottom:8px; z-index:1; background:var(--bg); border:1px solid var(--border); border-radius:8px;
-    padding:8px 12px; width:max-content; max-width:min(420px, 80vw); max-height:50vh; overflow:auto; color:var(--fg); }
-  #docpick label { display:flex; gap:6px; align-items:flex-start; padding:3px 0; }
+  .side-h, .list li.group { font-size:12px; font-weight:600; color:var(--muted); margin:18px 10px 4px; }
+  .list li.group { justify-content:space-between; }
+  .side-row { display:flex; justify-content:space-between; align-items:center; margin:14px 10px 6px; }
+  .side-row .side-h { margin:0; }
+
+  /* buttons: .primary is the one main action of a view or dialog, .ghost any other, .mini a small inline one; .danger deletes */
+  .primary, .ghost { display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:999px; padding:8px 18px;
+    font-size:14px; font-weight:600; line-height:1.4; }
+  .primary, #send { color:var(--on-accent); border:0; background:var(--accent-fill);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3), 0 8px 18px -8px color-mix(in srgb, var(--accent) 75%, transparent); }
+  .primary:hover:not(:disabled), #send:hover:not(:disabled) { filter:brightness(1.07); }
+  .ghost { background:var(--field); border:1px solid var(--border); padding:7px 17px; font-weight:500; box-shadow:inset 0 1px 0 var(--sheen); }
+  .ghost:hover:not(:disabled) { background:var(--selected); }
+  :is(.primary, .ghost):active:not(:disabled) { transform:translateY(1px); }
+  .primary .icon, #send .icon { filter:var(--on-accent-icon); }
+  .mini { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:500; line-height:1.6; color:var(--muted);
+    background:var(--field); border:1px solid var(--border); border-radius:999px; padding:0 9px; }
+  .mini:hover:not(:disabled) { color:var(--fg); background:var(--selected); }
+  .danger, .danger:hover:not(:disabled) { color:var(--err); }
+  :is(.primary, .ghost, .mini):disabled { opacity:.5; cursor:default; }
+  /* text fields and selects, the same height as .primary and .ghost; zero specificity, so any component can adjust them */
+  :where(input:not([type=checkbox], [type=radio], [type=file]), select, textarea:not(#input)) { font:inherit; font-size:14px; line-height:1.4;
+    color:var(--fg); background-color:var(--field); border:1px solid var(--border); border-radius:12px; padding:7px 12px; resize:vertical;
+    box-shadow:inset 0 1px 2px rgba(20,28,48,.04); transition:border-color .15s, box-shadow .15s; }
+  :where(select) { appearance:none; background-image:url(/icons/chevron-down.svg); background-repeat:no-repeat;
+    background-position:right 10px center; background-size:16px; padding-right:34px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  :where(input:not([type=checkbox], [type=radio], [type=file]), select, textarea:not(#input)):focus-visible {
+    outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
   .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .docs li { flex-wrap:wrap; }
-  .docs .x { margin-left:auto; }
-  .docs .overview, .docs .topic { flex-basis:100%; margin:4px 0 0; }
-  .overview .md { color:var(--fg); }
-  .themes li { margin-bottom:10px; }
-  .overview h2 { font-size:14px; margin:14px 0 4px; }
+  .muted { color:var(--muted); }
+  .error { color:var(--err); }
+  .chip { display:inline-block; font-size:13px; color:var(--muted); background:var(--field); border:1px solid var(--border); border-radius:999px; padding:1px 10px; margin:0 6px 6px 0; }
+  .x { background:none; border:0; color:var(--muted); padding:2px 6px; border-radius:8px; }
+  .x:hover { color:var(--err); background:var(--hover); }
+  .link { flex:1; min-width:0; text-align:left; background:none; border:0; padding:2px 0; color:var(--muted); font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .link:hover { text-decoration:underline; }
+
+  /* chat */
+  main { flex:1; min-width:0; display:flex; flex-direction:column; }
+  #log { flex:1; overflow-y:auto; }
+  #log > :is(.lib, .calendar, .todo-app) { animation:rise .22s ease-out; }
+  #bar { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:12px 18px 4px; font-size:13px; color:var(--muted); }
+  #bar select { font-size:13px; border-radius:999px; padding:4px 30px 4px 12px; background-color:var(--surface); background-position:right 9px center;
+    border-color:var(--edge); box-shadow:var(--shadow); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); }
+  #proj { margin-right:auto; }
+  .empty { max-width:768px; margin:0 auto 24px; padding:0 24px; text-align:center; font-size:30px; font-weight:600; line-height:1.3; }
+  /* a new chat's greeting and composer sit mid-screen; the first message moves the composer to the bottom */
+  main.welcome { padding-bottom:12vh; }
+  main.welcome #log { flex:none; margin-top:auto; }
+  main.welcome #form { margin-bottom:auto; }
+  .msg { max-width:768px; margin:0 auto; padding:10px 24px; }
+  .user { display:flex; flex-direction:column; align-items:flex-end; }
+  .user .text { background:var(--user-bubble); border:1px solid color-mix(in srgb, var(--accent) 16%, transparent); padding:10px 18px;
+    border-radius:22px 22px 6px 22px; max-width:80%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg img { max-width:240px; max-height:240px; border-radius:14px; margin-bottom:6px; }
+  .msg .icon { max-width:none; max-height:none; border-radius:0; margin:0; }
+  .options { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .options .ghost { justify-content:flex-start; text-align:left; font-weight:400; }
+  .msg:not(:last-child) .options { display:none; }  /* only the newest reply's choices are still open */
+  .response-actions { margin-top:10px; }
+  details { color:var(--muted); font-size:14px; margin-bottom:8px; }
+  details > summary { cursor:pointer; width:fit-content; }
+  details > summary:hover { color:var(--fg); }
+  details .think { white-space:pre-wrap; border-left:2px solid var(--border); padding-left:12px; }
+  pre { background:var(--code); border:1px solid var(--line); padding:12px 14px; border-radius:12px; overflow-x:auto; }
+  code { font:14px ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace; }
+  :not(pre) > code { background:var(--code); border:1px solid var(--line); padding:1px 5px; border-radius:6px; }
+  table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:6px 12px; } th { background:var(--hover); }
+  .compact-note { max-width:768px; margin:6px auto; padding:0 24px; }
   .src ol { margin:6px 0 0; padding-left:24px; }
   .src li { margin-bottom:6px; }
   .src li.dropped { opacity:.5; }
   .src a { color:var(--fg); }
   .snip { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px; }
-  .side-h, .list li.group { font-size:12px; font-weight:600; color:var(--muted); margin:16px 10px 4px; }
-  .list li.group { justify-content:space-between; }
-  .side-row { display:flex; justify-content:space-between; align-items:center; margin:16px 10px 4px; }
-  .side-row .side-h { margin:0; }
-  .mini { font-size:12px; font-weight:500; background:none; border:1px solid var(--border); border-radius:999px; padding:0 8px; color:var(--muted); }
-  .mini:hover { color:var(--fg); border-color:var(--muted); }
-  #bar { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:8px 16px; font-size:13px; color:var(--muted); }
-  select, input[type=date] { font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:2px 6px; }
+  .dots { color:var(--muted); }
+  .dots .icon { animation:pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity:.35; } }
+  /* composer: the frosted box that floats at the bottom of a chat */
+  #form { width:100%; max-width:768px; margin:0 auto; padding:0 16px 14px; }
+  .box { border-radius:26px; padding:10px 10px 10px 18px; transition:border-color .15s, box-shadow .15s; }
+  .box:focus-within { border-color:color-mix(in srgb, var(--accent) 40%, transparent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow-lg); }
+  #input { width:100%; border:0; outline:none; resize:none; background:transparent; color:inherit; font:inherit; max-height:200px; padding:6px 0; }
+  #thumbs { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  #thumbs .thumb { padding:0; border:0; background:none; }
+  #thumbs .thumb img { height:56px; border-radius:10px; display:block; }  /* image thumbnails, not the chips' icons */
+  #thumbs .icon { width:1em; height:1em; border-radius:0; }
+  #thumbs .chip { background:none; margin:0; }
+  #thumbs .chip > .icon { margin-left:4px; }  /* the remove × */
+  .row { display:flex; align-items:center; gap:2px; }
+  .row button { border:0; border-radius:50%; width:36px; height:36px; }
+  #attach, #compact, #handoff { background:none; }
+  #attach:hover, #compact:not(:disabled):hover, #handoff:not(:disabled):hover { background:var(--hover); }
+  #compact:not(:disabled) { background:color-mix(in srgb, var(--warn) 22%, transparent); }  /* amber: the context is filling up */
+  #send { margin-left:auto; }
+  .row .icon { width:18px; height:18px; }
+  #send:disabled, #compact:disabled:not(.dots) { opacity:.3; cursor:default; box-shadow:none; }
+  #docpick { position:relative; margin-left:4px; font-size:13px; }
+  #docpick summary { list-style:none; cursor:pointer; padding:3px 10px; }
+  #docpick summary::-webkit-details-marker { display:none; }
+  /* opaque: inside the composer's glass, a second blur would only see the composer */
+  #docpick .pick { position:absolute; bottom:100%; left:0; margin-bottom:10px; z-index:1; background:var(--bg); border-color:var(--edge); border-radius:14px;
+    box-shadow:var(--shadow-lg); padding:8px 12px; width:max-content; max-width:min(420px, 80vw); max-height:50vh; overflow:auto; color:var(--fg); }
+  #docpick label { display:flex; gap:6px; align-items:flex-start; padding:3px 0; }
+  .hint { text-align:center; font-size:12px; color:var(--muted); margin-top:8px; }
+
+  /* pages: library, project, learning hub, writing library and category summary sit on one glass sheet */
+  .lib { width:calc(100% - 32px); max-width:960px; margin:10px auto 28px; padding:32px 36px; border-radius:24px; }
+  .lib h2 { font-size:16px; margin:28px 0 10px; }
+  main h1 { font-size:28px; font-weight:600; line-height:1.3; }  /* every view's title: library, project, summary, calendar, to-do */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:14px; }
+  .grid figure { margin:0; min-width:0; }
+  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:14px; display:block; box-shadow:var(--shadow); }
+  figcaption, .docs li { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .docs { list-style:none; padding:0; margin:0; }
+  .docs li { flex-wrap:wrap; padding:10px 0; border-bottom:1px solid var(--line); }
+  .docs li:last-child { border-bottom:0; }
+  .docs a, .docs .name { color:var(--fg); font-size:15px; overflow-wrap:anywhere; }
+  .docs .x { margin-left:auto; }
+  .docs .overview, .docs .topic { flex-basis:100%; margin:4px 0 0; }
+  .overview .md { color:var(--fg); }
+  .overview .md h2 { font-size:14px; margin:14px 0 4px; }  /* .md: beats .lib h2, so overview headings rank below the page's */
+  .themes li { margin-bottom:10px; }
   .sum fieldset { border:0; padding:0; margin:16px 0; }
   .sum legend { font-weight:600; margin-bottom:6px; }
   .sum label { display:block; margin:6px 0; }
   .indent { margin:0 0 10px 26px; }
-  .pick { max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:2px 12px; }
+  .pick { max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:12px; padding:4px 12px; background:var(--field); }
   .pick:empty::before { content:'No chats in this category yet.'; color:var(--muted); font-size:14px; }
-  .primary { background:var(--fg); color:var(--bg); border:0; border-radius:999px; padding:8px 18px; font-weight:600; }
-  .muted { color:var(--muted); }
-  .chip { display:inline-block; font-size:13px; color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:1px 10px; margin:0 6px 6px 0; }
-  main { flex:1; min-width:0; display:flex; flex-direction:column; }
-  #log { flex:1; overflow-y:auto; }
-  .empty { text-align:center; margin-top:30vh; font-size:28px; font-weight:600; }
-  .msg { max-width:768px; margin:0 auto; padding:10px 24px; }
-  .user { display:flex; flex-direction:column; align-items:flex-end; }
-  .user .text { background:var(--bubble); padding:10px 18px; border-radius:22px; max-width:80%; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .msg img { max-width:240px; max-height:240px; border-radius:12px; margin-bottom:6px; }
-  .msg .icon { max-width:none; max-height:none; border-radius:0; margin:0; }
-  details { color:var(--muted); font-size:14px; margin-bottom:8px; }
-  details .think { white-space:pre-wrap; border-left:2px solid var(--border); padding-left:12px; }
-  pre { background:var(--code); padding:12px 14px; border-radius:8px; overflow-x:auto; }
-  code { font:14px ui-monospace, SFMono-Regular, Menlo, monospace; }
-  :not(pre) > code { background:var(--code); padding:1px 5px; border-radius:4px; }
-  table { border-collapse:collapse; } th, td { border:1px solid var(--border); padding:4px 10px; }
-  .error { color:var(--err); }
-  .compact-note { max-width:768px; margin:6px auto; padding:0 24px; }
-  .compact-note summary { cursor:pointer; }
-  .dots { color:var(--muted); }
-  .dots .icon { animation:pulse 1s ease-in-out infinite alternate; }
-  @keyframes pulse { to { opacity:.35; } }
-  #new { flex:none; width:78px; height:71px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
-    padding:6px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb, var(--side) 85%, transparent);
-    backdrop-filter:blur(14px); box-shadow:0 6px 24px rgba(0,0,0,.14); transition:transform .15s ease, background .15s ease; }
-  #new .icon { width:27px; height:27px; }
-  #new span { font-size:11px; line-height:1.25; color:var(--muted); white-space:nowrap; }
-  #new:hover, #new:focus-visible { transform:translateY(-5px); background:var(--side); }
-  #form { width:100%; max-width:768px; margin:0 auto; padding:0 16px 16px; }
-  .box { border:1px solid var(--border); border-radius:26px; padding:8px 10px 8px 16px; background:var(--bg); }
-  .box:focus-within { border-color:var(--muted); }
-  textarea:focus-visible { outline:none; }  /* the box border shows focus instead */
-  #thumbs { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-  #thumbs .thumb { padding:0; border:0; background:none; }
-  #thumbs img { height:56px; border-radius:8px; display:block; }
-  #thumbs .icon { width:1em; height:1em; border-radius:0; }
-  #thumbs .chip { background:none; margin:0; }
-  .lib { max-width:960px; margin:0 auto; padding:24px; }
-  .lib h2 { font-size:16px; margin:28px 0 10px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:14px; }
-  .grid figure { margin:0; min-width:0; }
-  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:12px; display:block; }
-  figcaption, .docs li { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
-  .docs { list-style:none; padding:0; margin:0; }
-  .docs li { padding:8px 0; border-bottom:1px solid var(--border); }
-  .docs a { color:var(--fg); font-size:15px; overflow-wrap:anywhere; }
-  .link { flex:1; min-width:0; text-align:left; background:none; border:0; padding:2px 0; color:var(--muted); font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .link:hover { text-decoration:underline; }
-  .x { background:none; border:0; color:var(--muted); padding:2px 6px; }
-  .x:hover { color:var(--err); }
-  textarea { width:100%; border:0; outline:none; resize:none; background:transparent; color:inherit; font:inherit; max-height:200px; padding:6px 0; }
-  .row { display:flex; justify-content:space-between; align-items:center; }
-  .row button { border:0; border-radius:50%; width:36px; height:36px; }
-  #attach { background:none; }
-  #send { background:var(--fg); color:var(--bg); }
-  #attach .icon, #send .icon { width:18px; height:18px; }
-  #send:disabled { opacity:.3; cursor:default; }
-  :focus-visible { outline:2px solid #4a90e2; outline-offset:2px; }
-  .hint { text-align:center; font-size:12px; color:var(--muted); margin-top:6px; }
-  @media (max-width:700px) {  /* the chat list floats over the page instead of squeezing it */
-    aside { position:fixed; top:0; left:0; bottom:76px; z-index:4; box-shadow:0 6px 24px rgba(0,0,0,.18); }
-    #dock button span { display:none; }
-    #bottom-bar { gap:6px; }
-    #new { width:48px; height:52px; border-radius:14px; }
-    #new .icon { width:22px; height:22px; }
-    #new span { display:none; }
+
+  /* dialogs: .modal for alert/confirm/prompt, .event-editor for the calendar and to-do forms, .handoff-dialog for another AI */
+  :is(.modal, .event-editor, .handoff-dialog) { color:var(--fg); border-radius:24px; animation:pop .18s ease-out; }
+  :is(.modal, .event-editor, .handoff-dialog)::backdrop { background:var(--scrim); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+  .modal { width:min(440px, calc(100vw - 32px)); padding:0; }
+  .modal form { padding:24px 24px 18px; }  /* padding here, not on the dialog, so only true backdrop clicks hit the dialog itself */
+  .modal p { margin:0 0 18px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:60vh; overflow-y:auto; }
+  .modal input { width:100%; margin:0 0 18px; }
+  .modal .actions { justify-content:flex-end; }
+  @keyframes pop { from { opacity:0; transform:translateY(8px) scale(.97); } }
+  @keyframes rise { from { opacity:0; transform:translateY(6px); } }
+  @media (max-width:700px) {  /* the open sidebar floats over the page instead of squeezing it; the rail keeps its place */
+    aside { position:fixed; top:0; left:0; bottom:0; z-index:4; }
+    body:not(.collapsed) aside { background:var(--surface-strong); box-shadow:var(--shadow-lg); }
+    main { margin-left:70px; }  /* the collapsed rail: 60px wide, 10px from the edge */
+    main h1 { font-size:22px; }
+    .lib { width:calc(100% - 20px); padding:22px 18px; }
+    .hint { display:none; }  /* keyboard shortcuts; phones have none */
   }
+  @media (prefers-reduced-motion:reduce) { *, ::backdrop { animation:none !important; transition:none !important; } }
+
+  /* calendar */
+  .calendar { padding:20px 24px 24px; height:100%; display:flex; flex-direction:column; gap:16px; }
+  .cal-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .cal-toolbar h1 { margin:0 auto 0 10px; }
+  .cal-toolbar .ghost[aria-label] { width:36px; height:36px; padding:0; font-size:18px; }  /* previous and next */
+  .cal-sub { display:flex; gap:16px; align-items:center; flex-wrap:wrap; color:var(--muted); font-size:13px; }
+  .cal-sub input { width:240px; max-width:100%; }
+  .cal-scroll { flex:1; display:flex; flex-direction:column; }
+  .cal-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:auto; grid-auto-rows:minmax(96px,1fr);
+    flex:1; min-height:560px; border-radius:20px; overflow:hidden; }
+  .cal-heading { text-align:center; padding:10px 8px; font-size:12px; font-weight:600; color:var(--muted); border-bottom:1px solid var(--line); }
+  .cal-day { min-width:0; padding:6px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); overflow:hidden; }
+  .cal-grid > :nth-child(7n), .cal-grid > :last-child { border-right:0; }
+  .cal-grid > .cal-day:nth-last-child(-n+7) { border-bottom:0; }
+  .cal-day.outside :is(.cal-date, .cal-lunar) { color:var(--muted); opacity:.6; }
+  .calendar .cal-date { display:block; border:0; border-radius:999px; padding:0; width:30px; height:30px; margin:0 auto 2px; font-size:13px; font-weight:500; background:none; }
+  .calendar .cal-date:hover { background:var(--hover); }
+  .cal-agenda .cal-date { padding:0 10px; }
+  .cal-lunar { display:block; text-align:center; font-size:11px; line-height:1.5; color:var(--muted); margin:0 0 6px; }
+  .calendar .cal-date.today { background:var(--accent-fill); color:var(--on-accent); font-weight:600;
+    box-shadow:0 6px 14px -6px color-mix(in srgb, var(--accent) 80%, transparent); }
+  .calendar .cal-event { display:block; width:100%; text-align:left; font-size:12px; line-height:1.5; padding:3px 7px 3px 9px; margin:3px 0; border:0;
+    border-radius:7px; color:var(--fg); background:color-mix(in srgb, var(--event-color) 16%, transparent); box-shadow:inset 3px 0 0 var(--event-color);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .calendar .cal-event:hover { filter:brightness(.95) saturate(1.2); }
+  .calendar .cal-event.cal-todo { background:var(--todo-bg); color:var(--todo-fg); }
+  .calendar .cal-event.cal-deadline { background:var(--deadline); color:#fff; box-shadow:inset 3px 0 0 color-mix(in srgb, var(--deadline) 65%, #000); }
+  .cal-legend { display:inline-flex; align-items:center; gap:5px; }
+  .cal-legend::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--todo); }
+  .cal-legend.deadline::before { background:var(--deadline); }
+  .cal-empty { color:var(--muted); padding:30px; text-align:center; }
+  .cal-agenda { border-radius:20px; padding:4px 22px; }
+  .cal-agenda:empty { display:none; }
+  .cal-agenda .cal-day { border-right:0; }
+  .cal-agenda section { display:grid; grid-template-columns:140px 1fr; gap:16px; padding:14px 0; border-bottom:1px solid var(--line); }
+  .cal-agenda section:last-child { border-bottom:0; }
+  .event-editor { width:480px; max-width:calc(100vw - 24px); max-height:90dvh; overflow:auto; padding:26px; }
+  .event-editor h2 { margin:0 0 16px; font-size:21px; }
+  .event-editor p { font-size:13px; margin:6px 0; }
+  .event-editor p:empty { margin:0; }
+  .event-editor [role=alert] { color:var(--err); }
+  .event-editor label { display:block; font-size:13px; font-weight:500; margin:12px 0; }
+  .event-editor label:not(.cal-check) :is(input,textarea,select) { display:block; width:100%; margin-top:5px; font-weight:400; }
+  .event-editor .cal-check { display:flex; align-items:center; gap:8px; }
+  .event-editor .cal-ai, .event-editor .cal-lunar-pick { display:flex; gap:8px; }
+  .event-editor .cal-lunar-pick label { flex:1; margin-top:0; }
+  .event-editor .cal-ai input { flex:1; min-width:0; }
+  .event-editor .actions { justify-content:flex-end; margin-top:20px; }
+  .event-editor [data-delete] { margin-right:auto; }  /* destructive action apart from Cancel and Save */
+  @media(max-width:700px) { .calendar { padding:12px; } .cal-grid { min-width:600px; } .cal-scroll { overflow:auto; } }
+
+  /* to-do */
+  .todo-app { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:100%; }
+  .todo-nav { align-self:start; position:sticky; top:10px; margin:10px 0 10px 12px; padding:18px 10px; border-radius:20px; }
+  :is(.todo-nav, .notes-nav) h2 { margin:0 10px 14px; font-size:17px; }
+  :is(.todo-nav, .notes-nav) h3 { margin:22px 12px 6px; font-size:12px; font-weight:600; color:var(--muted); }  /* as .side-h */
+  :is(.todo-nav, .notes-nav) button { display:flex; align-items:center; gap:12px; width:100%; padding:7px 12px; background:none; border:0; border-radius:12px; text-align:left; font-size:14px; }  /* as .nav-btn */
+  :is(.todo-nav, .notes-nav) button:not(.active):hover { background:var(--hover); }
+  :is(.todo-nav, .notes-nav) .todo-count { margin-left:auto; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  .todo-content { width:100%; max-width:930px; margin:0 auto; padding:30px 36px 40px; }
+  .todo-content > input[type=search] { width:100%; margin-bottom:16px; }
+  .todo-top { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+  .todo-top h1 { margin:0 auto 0 0; }
+  .todo-quick { display:flex; gap:8px; margin-bottom:24px; }
+  .todo-quick input { flex:1; min-width:0; }
+  .todo-intro { margin:0 0 18px; color:var(--muted); font-size:13px; }
+  .todo-items:has(.todo-row) { padding:6px 12px 10px; border-radius:20px; }
+  .todo-section-title { font-size:12px; color:var(--muted); font-weight:600; margin:14px 8px 4px; }
+  .todo-row { display:flex; align-items:flex-start; gap:12px; padding:10px; border-radius:12px; }
+  .todo-row:hover { background:var(--hover); }
+  /* round check-off circles; filled with the accent once done */
+  .todo-row > input[type=checkbox] { appearance:none; margin:3px 0 0; width:20px; height:20px; flex:none; cursor:pointer; border-radius:50%;
+    border:1.5px solid color-mix(in srgb, var(--muted) 65%, transparent); background:var(--field) center / 12px no-repeat; transition:background-color .15s, border-color .15s; }
+  .todo-row > input[type=checkbox]:hover:not(:disabled) { border-color:var(--accent); }
+  .todo-row > input[type=checkbox]:checked { background-color:var(--accent); background-image:var(--check); border-color:var(--accent); }
+  .todo-row > input[type=checkbox]:disabled { opacity:.5; cursor:default; }
+  .todo-body { flex:1; min-width:0; }
+  .todo-notes { margin:6px 0 0; color:var(--fg); }
+  .todo-notes > summary { font-size:12px; color:var(--muted); }
+  .todo-notes .md { margin-top:6px; padding:10px 14px; border-radius:12px; background:var(--field); border:1px solid var(--line); line-height:1.6; overflow-wrap:anywhere; }
+  :is(.todo-notes .md, .notes-preview) > :first-child { margin-top:0; }
+  :is(.todo-notes .md, .notes-preview) > :last-child { margin-bottom:0; }
+  :is(.todo-notes .md, .notes-preview) :is(ul, ol) { padding-left:22px; }
+  :is(.todo-notes .md, .notes-preview) li > p { margin:0; }  /* lists with blank lines between items stay compact */
+  :is(.todo-notes .md, .notes-preview) li:has(> input[type=checkbox], > p > input[type=checkbox]) { list-style:none; }  /* - [ ] task: the box replaces the bullet */
+  :is(.todo-notes .md, .notes-preview) li input[type=checkbox] { margin:0 8px 0 -22px; vertical-align:-2px; }
+  .todo-row .todo-open { display:block; background:none; border:0; padding:0; text-align:left; width:100%; min-width:0; }
+  .todo-row .todo-title { display:block; overflow-wrap:anywhere; }
+  .todo-row.done .todo-title { text-decoration:line-through; color:var(--muted); }
+  .todo-meta { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:3px; }
+  .todo-meta .overdue { color:var(--err); }
+  .todo-tag { background:var(--hover); border-radius:999px; padding:0 8px; }
+  .todo-empty { padding:55px 15px; text-align:center; color:var(--muted); }
+  .todo-empty strong { display:block; color:var(--fg); margin-bottom:6px; font-size:18px; }
+  .todo-editor .todo-dates { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .todo-editor .todo-check-item { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  .todo-editor .todo-check-item input[type=text] { flex:1; min-width:0; }
+  .todo-editor .todo-check-item input[type=checkbox] { width:17px; height:17px; }
+  /* the AI briefing: glass lit by the accent from its top-left corner */
+  .todo-weekly { margin:0 0 28px; padding:20px 22px; border-radius:20px;
+    background:radial-gradient(90% 130% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--surface); }
+  .todo-weekly h2 { display:flex; align-items:center; gap:8px; margin:0 0 4px; font-size:16px; }
+  .todo-weekly .todo-weekly-dates { font-size:12px; color:var(--muted); margin:0 0 12px; }
+  .todo-weekly .md { font-size:14px; line-height:1.6; }
+  .todo-weekly .md > :first-child { margin-top:0; }
+  .todo-weekly .md > :last-child { margin-bottom:0; }
+  .todo-weekly .actions { margin-top:14px; }
+  .todo-weekly-status { margin:8px 0 0; font-size:13px; color:var(--muted); }
+  .daystreak-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; margin-top:6px; }
+  .daystreak-cards .todo-empty { grid-column:1 / -1; }
+  .todo-app .daystreak-card { display:flex; flex-direction:column; align-items:flex-start; gap:6px; padding:22px; border-radius:20px; text-align:left;
+    overflow-wrap:anywhere; transition:transform .15s, box-shadow .15s; }
+  .todo-app .daystreak-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+  .daystreak-card strong { font-size:40px; font-weight:600; line-height:1.15; letter-spacing:-.02em; color:var(--accent); font-variant-numeric:tabular-nums; }
+  .daystreak-card small { color:var(--muted); }
+  .todo-status { color:var(--err); font-size:13px; }
+  @media(max-width:850px) { .todo-app { grid-template-columns:minmax(0,1fr); } .todo-nav { position:static; margin:10px 10px 0; padding:12px; } .todo-nav h2 { display:none; } .todo-nav .todo-lists { display:flex; gap:4px; flex-wrap:wrap; } .todo-nav button { width:auto; } .todo-nav h3 { margin:12px 8px 4px; } .todo-projects { display:flex; flex-wrap:wrap; } .todo-content { padding:24px 18px; } }
+
+  /* notes: OneNote-style project > section > page, three glass panes that scroll on their own */
+  .notes-app { display:grid; grid-template-columns:210px 260px minmax(0,1fr); gap:12px; height:100%; padding:10px 12px 12px; }
+  .notes-app > * { min-height:0; overflow-y:auto; border-radius:20px; }
+  .notes-nav { padding:18px 10px; }
+  .notes-nav button.sub { padding-left:30px; font-size:13px; }
+  .notes-pages { display:flex; flex-direction:column; gap:12px; padding:18px 12px; }
+  .notes-pages-top, .notes-pages > .actions { padding:0 6px; }
+  .notes-pages > .actions > * { padding-inline:12px; }  /* + Page and Ask share one row in the narrow pane */
+  .notes-pages h1 { margin:0; font-size:22px; overflow-wrap:anywhere; }
+  .notes-where { margin:0; font-size:12px; }
+  .notes-list { list-style:none; margin:0; padding:0; }
+  .notes-item { display:flex; flex-direction:column; gap:1px; width:100%; min-width:0; padding:9px 12px; border:0; border-radius:12px; background:none; text-align:left; }
+  .notes-item:not(.active):hover { background:var(--hover); }
+  .notes-item strong { font-size:14px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .notes-item small { font-size:12px; color:var(--muted); }
+  .notes-item span { font-size:13px; color:var(--muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .notes-empty { padding:24px 12px; text-align:center; font-size:14px; }
+  .notes-page { display:flex; flex-direction:column; gap:10px; padding:20px 28px 28px; }
+  .notes-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:4px; color:var(--muted); font-size:13px; }
+  .notes-sec { display:contents; }
+  /* the breadcrumb is also how a page moves: it reads as text until hovered or focused */
+  .notes-crumbs input { width:auto; field-sizing:content; min-width:7ch; max-width:100%; padding:3px 8px; font-size:13px; background:transparent; border-color:transparent; box-shadow:none; }
+  .notes-crumbs input:hover { border-color:var(--border); }
+  .notes-crumbs input:focus-visible { background:var(--field); border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+  .notes-title { width:100%; padding:4px 0 8px; font-size:26px; font-weight:600; letter-spacing:-.015em; background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; }
+  .notes-title:focus-visible { border-bottom-color:var(--accent); box-shadow:none; }
+  .notes-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .notes-status { margin-right:auto; font-size:12px; }
+  .notes-mode { display:inline-flex; gap:4px; }
+  .notes-mode [aria-pressed=true] { color:var(--fg); background:var(--selected); }
+  .notes-body { width:100%; min-height:50vh; field-sizing:content; padding:14px 16px; font-size:15px; line-height:1.7; }
+  .notes-preview { flex:1; font-size:15px; line-height:1.7; cursor:text; overflow-wrap:anywhere; }
+  .notes-blank { margin:auto; text-align:center; color:var(--muted); }
+  .notes-blank .icon { width:40px; height:40px; opacity:.6; }
+  @media(max-width:1100px) {  /* stacked: tree, pages, then the page; the whole view scrolls instead of each pane */
+    .notes-app { grid-template-columns:minmax(0,1fr); height:auto; min-height:100%; }
+    .notes-app > * { overflow:visible; }
+    .notes-nav { padding:12px; } .notes-nav h2 { display:none; }
+    .notes-tree { display:flex; flex-wrap:wrap; gap:4px; } .notes-tree h3 { flex-basis:100%; margin:8px 8px 2px; } .notes-nav button { width:auto; }
+  }
+
+  /* Continue with another AI */
+  .handoff-dialog { width:780px; max-width:calc(100vw - 24px); max-height:92dvh; overflow:auto; padding:26px; }
+  .handoff-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .handoff-heading h2 { margin:0; font-size:21px; }
+  .handoff-heading .ghost { width:36px; height:36px; padding:0; font-size:20px; }  /* close */
+  .handoff-dialog p, .handoff-dialog label { font-size:13px; }
+  .handoff-dialog textarea { display:block; width:100%; font-size:14px; padding:12px; margin:6px 0 12px; }
+  .handoff-dialog .actions { justify-content:flex-end; }
+  .handoff-prompt { border:1px solid var(--border); border-radius:14px; overflow:hidden; background:var(--field); transition:border-color .15s, box-shadow .15s; }
+  .handoff-prompt:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+  .handoff-prompt-bar { display:flex; align-items:center; justify-content:space-between; padding:6px 8px 6px 14px; border-bottom:1px solid var(--line); }
+  .handoff-dialog #handoff-text { border:0; border-radius:0; margin:0; min-height:260px; background:transparent; box-shadow:none; }
+  .handoff-links { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+  .handoff-links a { text-align:center; padding:9px; border:1px solid var(--border); border-radius:12px; color:var(--fg); text-decoration:none; font-size:14px; font-weight:500; background:var(--field); }
+  .handoff-links a:hover { background:var(--selected); }
+  .handoff-status { min-height:1.5em; }
+  @media(max-width:500px) { .handoff-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style>
 </head>
 <body>
-<aside id="side">
-  <ul id="chats" class="list" aria-label="Chats by category" data-empty="No chats yet. Start one with New chat below."></ul>
+<aside id="side" aria-label="Sidebar">
+  <div class="side-top">
+    <span class="brand" title="Personal Assistant AI">PAI</span>
+    <button id="sidetoggle" class="icon-btn" type="button" aria-controls="side"><img class="icon" src="/icons/sidebar.svg" alt=""></button>
+  </div>
+  <nav id="nav" aria-label="Main">
+    <button id="new" class="nav-btn" type="button" title="New chat"><img class="icon" src="/icons/edit.svg" alt=""><span>New chat</span></button>
+    <button class="nav-btn" type="button" aria-controls="stack-projects" aria-expanded="false" title="Projects"><img class="icon" src="/icons/folder.svg" alt=""><span>Projects</span></button>
+    <button class="nav-btn" type="button" aria-controls="stack-hubs" aria-expanded="false" title="Learning hubs"><img class="icon" src="/icons/book.svg" alt=""><span>Learning hubs</span></button>
+    <button class="nav-btn" type="button" aria-controls="stack-skills" aria-expanded="false" title="Skills"><img class="icon" src="/icons/puzzle.svg" alt=""><span>Skills</span></button>
+    <button id="calendar" class="nav-btn" type="button" title="Calendar"><img class="icon" src="/icons/calendar.svg" alt=""><span>Calendar</span></button>
+    <button id="todo" class="nav-btn" type="button" title="To-do"><img class="icon" src="/icons/todo.svg" alt=""><span>To-do</span></button>
+    <button id="notes" class="nav-btn" type="button" title="Notes: pages organised by project and section, like OneNote"><img class="icon" src="/icons/notebook.svg" alt=""><span>Notes</span></button>
+    <button id="lib" class="nav-btn" type="button" title="Library of attached images and files"><img class="icon" src="/icons/library.svg" alt=""><span>Library</span></button>
+    <button id="writing" class="nav-btn" type="button" title="Writing library: your own writing, so the AI can write in your style"><img class="icon" src="/icons/pen.svg" alt=""><span>Writing library</span></button>
+  </nav>
+  <ul id="chats" class="list" aria-label="Chats by category" data-empty="No chats yet."></ul>
 </aside>
-<div id="bottom-bar">
-  <button id="new" type="button" title="New chat"><img class="icon" src="/icons/edit.svg" alt=""><span>New chat</span></button>
-<nav id="dock" aria-label="Dock">
-  <button id="chatsbtn" type="button" aria-controls="side" title="Show or hide the chat list"><img class="icon" src="/icons/chat.svg" alt=""><span>Chats</span></button>
-  <button type="button" aria-controls="stack-projects" aria-expanded="false" title="Projects"><img class="icon" src="/icons/folder.svg" alt=""><span>Projects</span></button>
-  <button type="button" aria-controls="stack-hubs" aria-expanded="false" title="Learning hubs"><img class="icon" src="/icons/book.svg" alt=""><span>Learning hubs</span></button>
-  <button type="button" aria-controls="stack-skills" aria-expanded="false" title="Skills"><img class="icon" src="/icons/puzzle.svg" alt=""><span>Skills</span></button>
-  <button id="lib" type="button" title="Library of attached images and files"><img class="icon" src="/icons/library.svg" alt=""><span>Library</span></button>
-</nav>
-</div>
 <section id="stack-projects" class="stack" aria-labelledby="proj-h" hidden>
   <div class="side-row">
     <h2 class="side-h" id="proj-h">Projects</h2>
@@ -185,7 +468,6 @@
 <main>
   <div id="bar">
     <span id="proj"></span>
-    <button id="compact" class="mini" type="button" title="Summarise this chat to free up the model's context window (or type /compact)"><img class="icon" src="/icons/compact.svg" alt=""> Compact</button>
     <label for="cat">Category</label>
     <select id="cat">
       <option value="work">Work</option>
@@ -198,16 +480,19 @@
   <form id="form">
     <div class="box">
       <div id="thumbs"></div>
-      <textarea id="input" rows="1" placeholder="Message the workstation AI" aria-label="Message"></textarea>
+      <textarea id="input" rows="1" placeholder="Message PAI" aria-label="Message"></textarea>
       <div class="row">
         <button id="attach" type="button" aria-label="Attach images or text files" title="Attach images or text files"><img class="icon" src="/icons/plus.svg" alt=""></button>
+        <button id="compact" type="button" aria-label="Compact this chat" disabled
+                title="Compact: summarise this chat to free up the model's context window. Turns on when the chat nears the limit; /compact works any time."><img class="icon" src="/icons/compact.svg" alt=""></button>
+        <button id="handoff" type="button" aria-label="Continue with another AI" title="Not satisfied? Create a prompt to continue with another AI" disabled><img class="icon" src="/icons/summary.svg" alt=""></button>
         <input id="file" type="file" multiple hidden
                accept="image/*,.txt,.md,.csv,.tsv,.json,.py,.r,.sql,.tex,.bib,.log,.yaml,.yml,.xml,.html,.js,.ts,.css,.sh,.ipynb">
         <details id="docpick" hidden><summary class="mini" title="Choose which PDFs this question searches"></summary><div class="pick"></div></details>
         <button id="send" type="submit" aria-label="Send" title="Send"><img class="icon" src="/icons/send.svg" alt=""></button>
       </div>
     </div>
-    <div class="hint">Enter to send · Shift+Enter for a new line · + or paste for images and text files · /skill-name to force a skill · /compact to shrink the context</div>
+    <div class="hint">Enter to send · Shift+Enter for a new line · + or paste to attach · /skill-name to force a skill · /compact to shrink the context</div>
   </form>
 </main>
 <script>
@@ -244,6 +529,31 @@ const iconLabel = (name, text) => {
 const setIconLabel = (el, name, text) => el.replaceChildren(iconLabel(name, text));
 const projectLabel = id => projectName(id);
 
+// in-page stand-ins for alert/confirm/prompt; a fresh <dialog> per call, so overlapping ones stack instead of clobbering
+function modal(message, {cancel = false, field = false, password = false} = {}) {
+  const d = document.createElement('dialog');
+  d.className = 'modal';
+  d.setAttribute('aria-label', message);
+  d.innerHTML = `<form method="dialog"><p></p>${field ? '<input>' : ''}<div class="actions">`
+    + `${cancel ? '<button type="button" class="ghost">Cancel</button>' : ''}<button class="primary" value="ok" autofocus>OK</button></div></form>`;
+  d.querySelector('p').textContent = message;
+  const input = d.querySelector('input');
+  if (input && password) { input.type = 'password'; input.autocomplete = 'off'; }
+  d.querySelector('.ghost')?.addEventListener('click', () => d.close());
+  d.onclick = e => { if (e.target === d) d.close(); };  // a click on the backdrop cancels; braces: returning false would block OK
+  document.body.append(d);
+  d.showModal();
+  input?.focus();
+  return new Promise(resolve => d.onclose = () => {
+    d.remove();
+    const ok = d.returnValue === 'ok';  // Escape, Cancel and the backdrop leave returnValue empty
+    resolve(input ? (ok ? input.value : null) : ok);
+  });
+}
+const showAlert = msg => modal(msg);
+const showConfirm = msg => modal(msg, {cancel: true});
+const showPrompt = msg => modal(msg, {cancel: true, field: true});
+
 async function loadList() {
   [chatList, projects] = await Promise.all([fetch('/api/chats').then(r => r.json()), fetch('/api/projects').then(r => r.json())]);
   // project chats sit under their project; chats of a deleted project fall back to their category
@@ -275,7 +585,11 @@ async function loadList() {
     }
     return [head, ...chats.map(chatItem)];
   }));
+  updateCompact();
 }
+
+// the server flags chats whose context nears the model's window; /compact still works below that
+const updateCompact = () => { updateHandoff(); $('#compact').disabled = !!controller || !chatList.find(c => c.id === chatId)?.near_limit; };
 
 function chatItem(c) {
   const li = document.createElement('li');
@@ -285,9 +599,9 @@ function chatItem(c) {
   else li.firstChild.textContent = c.title;
   li.firstChild.onclick = () => openChat(c.id);
   li.lastChild.onclick = async () => {
-    if (!confirm(`Delete "${c.title}"?`)) return;
+    if (!await showConfirm(`Delete "${c.title}"?`)) return;
     const res = await fetch(`/api/chats/${c.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
-    if (!res.ok) return alert(await errorOf(res));
+    if (!res.ok) return showAlert(await errorOf(res));
     c.id === chatId ? newChat() : loadList();
   };
   return li;
@@ -309,7 +623,7 @@ async function loadSkills() {
     const li = document.createElement('li');
     li.innerHTML = '<button class="title" type="button"></button>';
     li.firstChild.textContent = '/' + s.name;
-    li.firstChild.title = s.description;
+    li.firstChild.title = s.description + (s.triggers && s.triggers !== 'automatic' ? `\n\nLoad it when: ${s.triggers}` : '');
     li.firstChild.onclick = () => { input.value = `/${s.name} ` + input.value.replace(/^\/[\w-]+\s*/, ''); autosize(); input.focus(); };
     if (!s.bundled) {
       const del = document.createElement('button');
@@ -319,9 +633,9 @@ async function loadSkills() {
       del.append(icon('close'));
       del.setAttribute('aria-label', `Uninstall ${s.name}`);
       del.onclick = async () => {
-        if (!confirm(`Uninstall the ${s.name} skill? Its folder will be deleted.`)) return;
+        if (!await showConfirm(`Uninstall the ${s.name} skill? Its folder will be deleted.`)) return;
         const res = await fetch(`/api/skills/${encodeURIComponent(s.name)}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
-        if (!res.ok) alert(await errorOf(res));
+        if (!res.ok) showAlert(await errorOf(res));
         loadSkills();
       };
       li.append(del);
@@ -333,20 +647,68 @@ async function loadSkills() {
 async function installSkill(text, replace = false) {
   const res = await fetch('/api/skills', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({text, replace})});
   if (res.status === 409) {
-    if (confirm(`${await errorOf(res)} Replace it with this file?`)) return installSkill(text, true);
+    if (await showConfirm(`${await errorOf(res)} Replace it with this file?`)) return installSkill(text, true);
   } else if (!res.ok) {
-    alert(await errorOf(res));
+    showAlert(await errorOf(res));
   }
   loadSkills();
 }
 
-function setView(chat) {  // chat view shows the category bar and composer; library/summary/project views hide them
+// every view switch cancels the previous one's loading, so a slow response can't paint over the view the user went to next
+let navController = new AbortController();
+function navigate() {
+  if (document.querySelector('.notes-app')) notesRelock();
+  navController.abort();
+  navController = new AbortController();
+  return navController.signal;
+}
+// a view's JSON; null once the user has navigated elsewhere (the request is cancelled). Throws the server's error otherwise
+async function loadView(url, signal) {
+  try {
+    const res = await fetch(url, {signal});
+    if (!res.ok) throw Error(await errorOf(res));
+    return await res.json();
+  } catch (e) {
+    if (signal.aborted) return null;
+    throw e;
+  }
+}
+
+// follows a background job (start_job in chat.py) until it ends, showing label, its progress and a Cancel button in el;
+// resolves to the finished job: status done (with its result), failed (with its error) or cancelled
+async function followJob(job, el, label = '') {
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'mini';
+  cancel.textContent = 'Cancel';
+  cancel.onclick = () => { job.cancelling = true; fetch(`/api/jobs/${job.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}}); };
+  while (job.status === 'running') {
+    el.replaceChildren(label + (job.cancelling ? 'Cancelling after the current step…' : job.progress + ' '), ...(job.cancelling ? [] : [cancel]));
+    await new Promise(r => setTimeout(r, 1000));
+    const r = await fetch(`/api/jobs/${job.id}`).catch(() => null);  // a network blip: ask again next time
+    if (r?.status === 404) return {...job, status: 'failed', error: await errorOf(r)};
+    if (r?.ok) job = await r.json();
+  }
+  el.replaceChildren();
+  return job;
+}
+async function retryJob(job) {  // the same work again, as a new job
+  const r = await fetch(`/api/jobs/${job.id}/retry`, {method: 'POST', headers: {'X-CSRFToken': csrf}});
+  if (!r.ok) throw Error(await errorOf(r));
+  return r.json();
+}
+
+function setView(chat, nav = '') {  // chat view shows the category bar and composer; library/summary/project views hide them
   $('#form').hidden = $('#bar').hidden = !chat;
+  // nav: id of the sidebar button whose view is now open (lib, calendar, todo), marked as the current page
+  document.querySelectorAll('#nav .nav-btn').forEach(b => b.id && b.id === nav ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('main').classList.remove('welcome');
   $('#proj').textContent = currentProject ? projectLabel(currentProject) : '';
   $('#docpick').hidden = true;
   $('#docpick .pick').replaceChildren();
   renderThumbs();
   if (chat && currentProject) renderDocPicker(currentProject);
+  updateHandoff();
 }
 
 async function renderDocPicker(pid) {  // ticking PDFs limits this chat's questions to them; none ticked = all
@@ -370,12 +732,18 @@ const pickedBoxes = () => [...document.querySelectorAll('#docpick input:checked'
 const pickedDocs = () => pickedBoxes().map(b => ({id: b.value, name: b.parentNode.textContent}));
 
 async function showProject(pid) {
+  const signal = navigate();
   chatId = null;
   currentProject = null;
   setView(false);
-  const res = await fetch(`/api/projects/${pid}`);
-  if (!res.ok) { alert(await errorOf(res)); return newChat(); }
-  const p = await res.json();
+  let p;
+  try {
+    p = await loadView(`/api/projects/${pid}`, signal);
+  } catch (e) {
+    showAlert(e.message);
+    return newChat();
+  }
+  if (signal.aborted) return;
   loadList();
   const view = document.createElement('div');
   view.className = 'lib';
@@ -389,7 +757,7 @@ async function showProject(pid) {
       <button type="button" class="mini" data-act="export" hidden><img class="icon" src="/icons/download.svg" alt=""> Export paper overviews (JSON)</button>
       <button type="button" class="mini" data-act="rewrite" hidden title="Overviews written before they included paper-type tags and the limitations and future work the authors state"></button>
       ${hub ? '' : '<button type="button" class="mini" data-act="convert"><img class="icon" src="/icons/book.svg" alt=""> Convert to learning hub</button>'}
-      <button type="button" class="mini" data-act="delete">Delete ${noun}</button>
+      <button type="button" class="mini danger" data-act="delete">Delete ${noun}</button>
     </p>
     <input type="file" accept=".pdf,.txt,.md,.html,.htm,.epub" multiple hidden>
     <p class="muted" role="status"></p>
@@ -424,9 +792,9 @@ async function showProject(pid) {
     del.append(icon('close'));
     del.setAttribute('aria-label', `Delete ${d.name}`);
     del.onclick = async () => {
-      if (!confirm(`Remove ${d.name} from this project?`)) return;
+      if (!await showConfirm(`Remove ${d.name} from this project?`)) return;
       const r = await fetch(`/api/projects/${pid}/docs/${d.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
-      if (!r.ok) alert(await errorOf(r));
+      if (!r.ok) showAlert(await errorOf(r));
       showProject(pid);
     };
     const li = document.createElement('li');
@@ -454,7 +822,7 @@ async function showProject(pid) {
     graphBtn.disabled = true;
     setIconLabel(graphBtn, 'graph', 'Building… you can leave this page');
     const r = await fetch(`/api/projects/${pid}/graph`, {method: 'POST', headers: {'X-CSRFToken': csrf}});
-    if (!r.ok) alert(await errorOf(r));
+    if (!r.ok) showAlert(await errorOf(r));
     if (view.isConnected) showProject(pid);
   };
   const themesBtn = view.querySelector('[data-act=themes]');
@@ -482,7 +850,7 @@ async function showProject(pid) {
       themesBtn.disabled = true;
       setIconLabel(themesBtn, 'library', 'Finding sub-themes and topics…');
       const r = await fetch(`/api/projects/${pid}/themes`, {method: 'POST', headers: {'X-CSRFToken': csrf}});
-      if (!r.ok) alert(await errorOf(r));
+      if (!r.ok) showAlert(await errorOf(r));
       if (view.isConnected) showProject(pid);
     };
   }
@@ -499,7 +867,7 @@ async function showProject(pid) {
   rewriteBtn.hidden = !old.length;
   setIconLabel(rewriteBtn, 'summary', `Update ${old.length} old overview${old.length > 1 ? 's' : ''}`);
   rewriteBtn.onclick = async () => {
-    if (!confirm(`Rewrite ${old.length} overview${old.length > 1 ? 's' : ''} so they include paper-type tags and the limitations and future work the authors state? The chat model rereads each paper, which can take a minute or more per paper.`)) return;
+    if (!await showConfirm(`Rewrite ${old.length} overview${old.length > 1 ? 's' : ''} so they include paper-type tags and the limitations and future work the authors state? The chat model rereads each paper, which can take a minute or more per paper.`)) return;
     rewriteBtn.disabled = true;
     const failed = [];
     for (const [i, d] of old.entries()) {  // one at a time, so progress is visible and one failure doesn't stop the rest
@@ -507,49 +875,60 @@ async function showProject(pid) {
       const r = await fetch(`/api/projects/${pid}/docs/${d.id}/overview`, {method: 'POST', headers: {'X-CSRFToken': csrf}});
       if (!r.ok) failed.push(`${d.name}: ${await errorOf(r)}`);
     }
-    if (failed.length) alert('Some overviews were not rewritten:\n\n' + failed.join('\n'));
+    if (failed.length) showAlert('Some overviews were not rewritten:\n\n' + failed.join('\n'));
     if (view.isConnected) showProject(pid);
   };
   picker.onchange = async () => {
     const files = [...picker.files], failed = [], offTopic = [];
     if (files.length > p.max_docs - p.docs.length) {
-      alert(`This project has room for ${p.max_docs - p.docs.length} more PDFs (the maximum is ${p.max_docs}). Pick fewer files.`);
+      showAlert(`This project has room for ${p.max_docs - p.docs.length} more PDFs (the maximum is ${p.max_docs}). Pick fewer files.`);
       picker.value = '';
       return;
     }
+    const unfinished = [];  // processing failed after upload: these can run again without uploading again
+    const process = async (job, label) => {  // follows one upload's background processing
+      const end = await followJob(job, status, label);
+      if (end.status === 'done' && end.result.topic?.verdict === 'off topic') offTopic.push(end.result);
+      if (end.status === 'failed') unfinished.push([label, end]);
+    };
     for (const [i, f] of files.entries()) {  // one at a time, so progress is visible and one bad file doesn't stop the rest
-      status.textContent = `Extracting, indexing, naming and summarising ${i + 1} of ${files.length}: ${f.name}…`;
+      const label = `${i + 1} of ${files.length}, ${f.name}: `;
+      status.textContent = label + 'Uploading and extracting the text…';
       const form = new FormData();
       form.append('pdf', f);
       const r = await fetch(`/api/projects/${pid}/docs`, {method: 'POST', headers: {'X-CSRFToken': csrf}, body: form});
       if (!r.ok) failed.push(`${f.name}: ${await errorOf(r)}`);
-      else { const d = await r.json(); if (d.topic?.verdict === 'off topic') offTopic.push(d); }
+      else await process(await r.json(), label);
     }
-    if (failed.length) alert('Some files were not added:\n\n' + failed.join('\n'));
+    status.textContent = '';
+    if (failed.length) showAlert('Some files were not added:\n\n' + failed.join('\n'));
+    if (unfinished.length && await showConfirm('Some files could not be processed:\n\n'
+        + unfinished.map(([label, job]) => label + job.error).join('\n') + '\n\nTry them again?'))
+      for (const [label, job] of unfinished.splice(0)) await process(await retryJob(job).catch(e => ({status: 'failed', error: e.message})), label);
     await offerRemoval(pid, offTopic);
     if (view.isConnected) showProject(pid);
   };
   const convert = view.querySelector('[data-act=convert]');
   if (convert) convert.onclick = async () => {
-    if (!confirm(`Convert "${p.name}" into a learning hub? Each paper is compared with all the others and gets a topic check, and new uploads are checked too. There is no way back to a plain project.`)) return;
+    if (!await showConfirm(`Convert "${p.name}" into a learning hub? Each paper is compared with all the others and gets a topic check, and new uploads are checked too. There is no way back to a plain project.`)) return;
     convert.disabled = true;
     setIconLabel(convert, 'book', 'Checking topics…');
     const r = await fetch(`/api/projects/${pid}`, {method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({kind: 'hub'})});
-    if (!r.ok) alert(await errorOf(r));
+    if (!r.ok) showAlert(await errorOf(r));
     else await offerRemoval(pid, (await r.json()).docs.filter(d => d.topic?.verdict === 'off topic'));
     if (view.isConnected) showProject(pid);
   };
   view.querySelector('[data-act=delete]').onclick = async () => {
-    if (!confirm(`Delete ${noun} "${p.name}" and its ${p.docs.length} papers? Its chats are kept and move to their categories.`)) return;
+    if (!await showConfirm(`Delete ${noun} "${p.name}" and its ${p.docs.length} papers? Its chats are kept and move to their categories.`)) return;
     const r = await fetch(`/api/projects/${pid}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
-    if (!r.ok) return alert(await errorOf(r));
+    if (!r.ok) return showAlert(await errorOf(r));
     newChat();
   };
   log.replaceChildren(view);
 }
 
 async function offerRemoval(pid, offTopic) {  // the hub's guard: off-topic papers are kept only if the user says so
-  if (offTopic.length && confirm(`These look off topic for this hub:\n\n${offTopic.map(d => '• ' + topicLine(d.topic, d.name).textContent).join('\n')}\n\nRemove them?`))
+  if (offTopic.length && await showConfirm(`These look off topic for this hub:\n\n${offTopic.map(d => '• ' + topicLine(d.topic, d.name).textContent).join('\n')}\n\nRemove them?`))
     for (const d of offTopic) await fetch(`/api/projects/${pid}/docs/${d.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
 }
 
@@ -609,7 +988,8 @@ function addMessage(role, text, imgs = [], thinking = '', files = [], picked = [
     for (const d of picked) { const c = document.createElement('span'); c.className = 'chip'; c.append(iconLabel('paper', 'Only ' + d.name)); el.append(c); }
     if (text) { const t = document.createElement('div'); t.className = 'text'; t.textContent = text; el.append(t); }
   } else {
-    el.innerHTML = '<details hidden><summary>Thinking</summary><div class="think"></div></details><div class="skills"></div><div class="text"></div>';
+    el.innerHTML = '<details hidden><summary>Thinking</summary><div class="think"></div></details><div class="skills"></div><div class="text"></div><div class="options"></div><div class="response-actions"><button type="button" class="mini handoff-response" hidden>Continue with another AI</button></div>';
+    el.querySelector('.handoff-response').onclick=showHandoff;
     render(el, text, thinking);
   }
   log.append(el);
@@ -620,14 +1000,39 @@ function render(el, text, thinking) {
   const d = el.querySelector('details');
   d.hidden = !thinking;
   d.querySelector('.think').textContent = thinking;
-  el.querySelector('.text').innerHTML = text ? md(cite(text, el.evidence)) : '';
+  const [body, choices] = splitOptions(text);
+  el.querySelector('.text').innerHTML = body ? md(cite(body, el.evidence)) : '';
   el.querySelectorAll('.text a').forEach(a => { a.target = '_blank'; });  // never navigate away from the chat
+  el.querySelector('.options').replaceChildren(...choices.map(c => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ghost';
+    b.textContent = c;
+    b.onclick = () => { if (controller) return; input.value = c; send(); };
+    return b;
+  }));
+}
+
+// a reply's trailing <options> block (see OPTIONS_PROMPT in chat.py) -> [text without it, choices]; hidden while still streaming
+function splitOptions(text) {
+  const m = text.match(/<options>([\s\S]*?)(<\/options>|$)/i);
+  if (!m) return [text, []];
+  const choices = !m[2] ? [] : m[1].split('\n').map(l => l.replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+  return [text.replace(m[0], '').trim(), choices];
 }
 
 async function openChat(id) {
+  const signal = navigate();
+  let chat;
+  try {
+    chat = await loadView(`/api/chats/${id}`, signal);
+  } catch (e) {
+    return showAlert(`Could not open this chat: ${e.message}`);
+  }
+  if (signal.aborted) return;  // the user opened something else meanwhile; only the latest choice renders
+  // chatId changes only together with what is shown, so a message typed meanwhile goes to the chat on screen
   controller?.abort();
   chatId = id;
-  const chat = await (await fetch(`/api/chats/${id}`)).json();
   currentProject = projectName(chat.project) ? chat.project : null;
   setView(true);
   $('#cat').value = chat.category ?? 'misc';
@@ -656,14 +1061,17 @@ async function openChat(id) {
     else { content += m.content; thinking += m.thinking ?? ''; render(bot, content, thinking); }
   }
   log.scrollTop = log.scrollHeight;
+  updateHandoff();
   loadList();
 }
 
 function newChat(project = null) {
+  navigate();
   controller?.abort();
   chatId = null;
   currentProject = project;
   setView(true);  // keeps the current category, so "New chat" from a Work chat starts another Work chat
+  $('main').classList.add('welcome');
   log.innerHTML = '<div class="empty"></div>';
   log.firstChild.textContent = project ? `Ask about the papers in ${projectLabel(project)}. Use the PDF picker below to limit your search.` : 'What can I help with?';
   loadList();
@@ -671,6 +1079,7 @@ function newChat(project = null) {
 }
 
 function showSummary(cat) {
+  navigate();
   controller?.abort();
   chatId = null;
   currentProject = null;
@@ -705,13 +1114,13 @@ async function generateSummary(cat, f) {
   const body = {category: cat};
   let label = 'all time';
   if (f.scope.value === 'range') {
-    if (!f.from.value || !f.to.value) return alert('Pick both dates.');
+    if (!f.from.value || !f.to.value) return showAlert('Pick both dates.');
     body.from = new Date(f.from.value + 'T00:00').getTime() / 1000;  // local midnight, as epoch seconds
     body.to = new Date(f.to.value + 'T23:59:59.999').getTime() / 1000;
     label = `${f.from.value} to ${f.to.value}`;
   } else if (f.scope.value === 'chats') {
     body.chats = [...document.querySelectorAll('.pick input:checked')].map(x => x.value);
-    if (!body.chats.length) return alert('Tick at least one chat.');
+    if (!body.chats.length) return showAlert('Tick at least one chat.');
     label = `${body.chats.length} selected chat${body.chats.length === 1 ? '' : 's'}`;
   }
   chatId = crypto.randomUUID();
@@ -723,11 +1132,13 @@ async function generateSummary(cat, f) {
 }
 
 async function showLibrary() {
+  const signal = navigate();
   chatId = null;
   currentProject = null;
-  setView(false);
+  setView(false, 'lib');
   loadList();
-  const items = await (await fetch('/api/library')).json();
+  const items = await loadView('/api/library', signal);
+  if (signal.aborted) return;
   const imgs = items.filter(it => it.kind === 'images'), docs = items.filter(it => it.kind === 'files'),
     papers = items.filter(it => it.kind === 'papers');
   const lib = document.createElement('div');
@@ -784,7 +1195,8 @@ function libControls(it, label) {  // "open its chat" link + delete button, shar
   const open = document.createElement('button');
   open.type = 'button';
   open.className = 'link';
-  open.textContent = it.title;
+  const title = it.title.replace(/^📝\s*/, '');  // older summary chats carry an emoji; show the summary icon as the sidebar does
+  if (title !== it.title) setIconLabel(open, 'summary', title); else open.textContent = title;
   open.title = 'Open chat';
   open.onclick = () => openChat(it.chat);
   const del = document.createElement('button');
@@ -794,9 +1206,9 @@ function libControls(it, label) {  // "open its chat" link + delete button, shar
   del.title = 'Delete';
   del.setAttribute('aria-label', `Delete ${label}`);
   del.onclick = async () => {
-    if (!confirm(`Delete ${label} from "${it.title}"? The model will no longer see it.`)) return;
+    if (!await showConfirm(`Delete ${label} from "${it.title}"? The model will no longer see it.`)) return;
     const res = await fetch(libUrl(it), {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
-    if (!res.ok) alert(await errorOf(res));
+    if (!res.ok) showAlert(await errorOf(res));
     showLibrary();
   };
   return [open, del];
@@ -806,22 +1218,33 @@ function setBusy(busy) {
   sendBtn.replaceChildren(icon(busy ? 'stop' : 'send'));
   sendBtn.setAttribute('aria-label', busy ? 'Stop' : 'Send');
   sendBtn.title = busy ? 'Stop' : 'Send';
-  $('#cat').disabled = $('#compact').disabled = busy;  // the server refuses edits to a chat that is still answering
+  $('#cat').disabled = busy;  // the server refuses edits to a chat that is still answering
+  updateCompact();
 }
 
 async function compactChat(focus = '') {
-  if (!chatList.some(c => c.id === chatId)) return alert('Nothing to compact yet. Send a message first.');
+  if (!chatList.some(c => c.id === chatId)) return showAlert('Nothing to compact yet. Send a message first.');
   const btn = $('#compact');
   btn.disabled = true;
-  setIconLabel(btn, 'compact', 'Compacting…');
+  btn.classList.add('dots');  // pulses the icon while the model summarises
   try {
     const res = await fetch(`/api/chats/${chatId}/compact`, {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({focus})});
-    if (!res.ok) alert(await errorOf(res));
+    if (!res.ok) showAlert(await errorOf(res));
     else await openChat(chatId);
   } finally {
-    setIconLabel(btn, 'compact', 'Compact');
-    btn.disabled = !!controller;
+    btn.classList.remove('dots');
+    updateCompact();
   }
+}
+
+function leaveWelcome() {  // the first message glides the composer from mid-screen down to the bottom
+  const main = $('main'), form = $('#form');
+  if (!main.classList.contains('welcome')) return;
+  const top = form.getBoundingClientRect().top;
+  main.classList.remove('welcome');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  form.animate([{transform: `translateY(${top - form.getBoundingClientRect().top}px)`}, {transform: 'none'}],
+    {duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)'});
 }
 
 async function send() {
@@ -834,6 +1257,7 @@ async function send() {
   $('#docpick').open = false;
   images = []; textFiles = []; renderThumbs();
   input.value = ''; autosize();
+  leaveWelcome();
   addMessage('user', text, imgs, '', docs, picked);
   await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject, docs: picked});
 }
@@ -898,11 +1322,11 @@ function addFiles(files) {
       r.readAsDataURL(f);
     } else if (f.type.startsWith('text/') || TEXT_FILE.test(f.name)) {
       // shortcut: the whole file is inlined into the prompt (500 KB cap); switch to chunked retrieval for bigger files
-      if (f.size > 500_000) { alert(`${f.name} is too large (max 500 KB) to fit in the model's context.`); continue; }
+      if (f.size > 500_000) { showAlert(`${f.name} is too large (max 500 KB) to fit in the model's context.`); continue; }
       r.onload = () => { textFiles.push({name: f.name, text: r.result}); renderThumbs(); };
       r.readAsText(f);
     } else {
-      alert(`${f.name}: only images and text files can be attached.`);
+      showAlert(`${f.name}: only images and text files can be attached.`);
     }
   }
 }
@@ -952,16 +1376,55 @@ $('#attach').onclick = () => $('#file').click();
 $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 $('#new').onclick = () => newChat();  // not newChat directly: it would receive the click event as the project
 const createProject = kind => async () => {
-  const name = prompt(kind === 'hub' ? 'Learning hub name (e.g. the review topic)' : 'Project name');
+  const name = await showPrompt(kind === 'hub' ? 'Learning hub name (e.g. the review topic)' : 'Project name');
   if (!name?.trim()) return;
   const res = await fetch('/api/projects', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({name, kind})});
-  if (!res.ok) return alert(await errorOf(res));
+  if (!res.ok) return showAlert(await errorOf(res));
   showProject((await res.json()).id);
 };
 $('#newproj').onclick = createProject('project');
 $('#newhub').onclick = createProject('hub');
 $('#lib').onclick = showLibrary;
 $('#compact').onclick = () => compactChat();
+function updateHandoff() {
+  const unavailable=!!controller || !chatId || !log.querySelector('.msg.user');
+  $('#handoff').disabled=unavailable;
+  const buttons=[...log.querySelectorAll('.handoff-response')];
+  buttons.forEach((b,i)=>{b.hidden=unavailable || i!==buttons.length-1;});
+}
+async function showHandoff() {
+  const sourceChatId=chatId;if(!sourceChatId||controller)return;
+  const d=document.createElement('dialog');d.className='handoff-dialog';
+  d.innerHTML=`<form><div class="handoff-heading"><h2>Continue with another AI</h2><button type="button" class="ghost" data-close aria-label="Close">×</button></div><p class="muted">Create a prompt summarizing this chat and what still needs a better answer.</p><label>What should the next AI improve? (optional)<textarea name="focus" rows="2" maxlength="2000" placeholder="e.g. Give concrete steps, check the assumptions, or find stronger evidence"></textarea></label><div class="actions"><button type="submit" class="primary" data-generate>Generate prompt</button></div><p role="status" class="handoff-status"></p><section data-result hidden><details data-handoff-notes hidden><summary>Notes (not copied)</summary><p></p></details><div class="handoff-prompt"><div class="handoff-prompt-bar"><label for="handoff-text">Prompt only · editable</label><button type="button" class="ghost" data-copy>Copy prompt</button></div><textarea id="handoff-text" name="prompt" rows="14" spellcheck="false"></textarea></div><p class="muted">Review the prompt, copy it, then open a service and paste it yourself. Links do not send your chat. Re-upload files or images if needed.</p><div class="handoff-links" aria-label="Online AI services"></div></section><p class="muted handoff-privacy">Generating uses the configured model and this chat only. It does not read your To-do, Daystreak, Calendar, or Writing library.</p></form>`;
+  const form=d.querySelector('form'),generate=d.querySelector('[data-generate]'),status=d.querySelector('[role=status]'),result=d.querySelector('[data-result]'),copy=d.querySelector('[data-copy]');
+  const request=new AbortController();let busy=false;
+  const services=[['Claude','https://claude.ai/new'],['ChatGPT','https://chatgpt.com/'],['Gemini','https://gemini.google.com/app'],['Grok','https://grok.com/']];
+  for(const [name,url] of services) {
+    const a=document.createElement('a');a.textContent=name;a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';d.querySelector('.handoff-links').append(a);
+  }
+  d.querySelector('[data-close]').onclick=()=>d.close();
+  form.onsubmit=async e=>{
+    e.preventDefault();if(busy)return;
+    busy=true;generate.disabled=true;generate.textContent='Generating…';status.textContent='Preparing the conversation summary and unresolved question…';
+    try {
+      const r=await fetch(`/api/chats/${sourceChatId}/handoff`,{method:'POST',headers:JSON_HEADERS,signal:request.signal,body:JSON.stringify({focus:form.elements.focus.value})});
+      if(!r.ok)throw Error(await errorOf(r));
+      const data=await r.json();if(!d.isConnected)return;
+      form.elements.prompt.value=data.prompt;copy.textContent='Copy prompt';result.hidden=false;
+      const notes=d.querySelector('[data-handoff-notes]');notes.hidden=!data.notes;notes.querySelector('p').textContent=data.notes||'';
+      generate.textContent='Regenerate prompt';status.textContent=data.contextShortened?'Ready. Long conversation excerpts were shortened; review the context before copying.':'Ready. Review and edit the prompt before copying.';
+    }catch(e){if(e.name!=='AbortError')status.textContent=e.message;}
+    finally{busy=false;generate.disabled=false;if(generate.textContent==='Generating…')generate.textContent=result.hidden?'Generate prompt':'Regenerate prompt';}
+  };
+  copy.onclick=async()=>{
+    try {await navigator.clipboard.writeText(form.elements.prompt.value);copy.textContent='Copied';}
+    catch {form.elements.prompt.focus();form.elements.prompt.select();status.textContent='Copy is unavailable. The prompt is selected; press Ctrl+C or ⌘C.';}
+  };
+  form.elements.prompt.oninput=()=>{copy.textContent='Copy prompt';};
+  d.onclose=()=>{request.abort();d.remove();};document.body.append(d);d.showModal();form.elements.focus.focus();
+}
+$('#handoff').onclick=showHandoff;
+
 $('#install').onclick = () => $('#skillfile').click();
 $('#skillfile').onchange = async e => {
   const f = e.target.files[0];
@@ -972,11 +1435,11 @@ $('#cat').onchange = async () => {
   const saved = chatList.find(c => c.id === chatId);
   if (!saved) return;  // unsaved new chat: the category goes with its first message
   const res = await fetch(`/api/chats/${chatId}`, {method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({category: $('#cat').value})});
-  if (!res.ok) { alert(await errorOf(res)); $('#cat').value = saved.category; }
+  if (!res.ok) { showAlert(await errorOf(res)); $('#cat').value = saved.category; }
   loadList();
 };
-// dock: Projects, Learning hubs and Skills pop up as stacks above their icon; the chat list can be hidden
-const stackBtns = [...document.querySelectorAll('#dock [aria-controls^=stack]')];
+// sidebar: Projects, Learning hubs and Skills fly out as stacks beside their row; the sidebar collapses to an icon rail
+const stackBtns = [...document.querySelectorAll('#nav [aria-controls^=stack]')];
 function closeStacks() {
   for (const b of stackBtns) { b.setAttribute('aria-expanded', 'false'); $('#' + b.getAttribute('aria-controls')).hidden = true; }
 }
@@ -984,24 +1447,898 @@ for (const b of stackBtns) b.onclick = () => {
   const stack = $('#' + b.getAttribute('aria-controls')), opening = stack.hidden, r = b.getBoundingClientRect();
   closeStacks();
   if (!opening) return;
-  stack.style.left = `${Math.min(Math.max(r.left + r.width / 2, 168), innerWidth - 168)}px`;  // centred on the icon, kept on screen
-  stack.hidden = false;
+  stack.hidden = false;  // shown first so its size can be measured, then kept on screen
+  stack.style.left = `${Math.max(8, Math.min($('#side').getBoundingClientRect().right + 8, innerWidth - stack.offsetWidth - 8))}px`;
+  stack.style.top = `${Math.max(8, Math.min(r.top, innerHeight - stack.offsetHeight - 8))}px`;
   b.setAttribute('aria-expanded', 'true');
 };
-// opening an item (or New / Install) or clicking elsewhere closes the stack; the delete button keeps it open
-document.addEventListener('click', e => { if (!e.target.closest('.stack, #dock') || e.target.closest('.stack .title, .stack .mini')) closeStacks(); });
+// opening an item (or New / Install) or clicking elsewhere closes the stack; the delete button and its dialog keep it open
+document.addEventListener('click', e => {
+  if (!e.target.closest('.stack, [aria-controls^=stack], dialog') || e.target.closest('.stack .title, .stack .mini')) closeStacks();
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeStacks(); });
-// on a phone the chat list covers the page, so picking a chat puts it away
-document.addEventListener('click', e => { if (innerWidth <= 700 && e.target.closest('#side .title')) showSide(false); });
+// on a phone the open sidebar covers the page, so opening something or tapping beside it puts it away
+document.addEventListener('click', e => {
+  if (innerWidth <= 700 && !document.body.classList.contains('collapsed')
+      && (e.target.closest('#side .title, #nav .nav-btn:not([aria-controls]), .stack .title') || !e.target.closest('#side, .stack, dialog'))) showSide(false);
+});
 function showSide(show) {
-  $('#side').hidden = !show;
-  $('#chatsbtn').setAttribute('aria-pressed', show);
+  const t = $('#sidetoggle'), label = show ? 'Collapse sidebar' : 'Expand sidebar';
+  document.body.classList.toggle('collapsed', !show);
+  t.setAttribute('aria-expanded', show);
+  t.setAttribute('aria-label', label);
+  t.title = label;
   try { localStorage.setItem('sidebar', show ? 'shown' : 'hidden'); } catch {}  // a per-browser convenience only
 }
-$('#chatsbtn').onclick = () => showSide($('#side').hidden);
+$('#sidetoggle').onclick = () => showSide(document.body.classList.contains('collapsed'));
 let sidebar = null;
 try { sidebar = localStorage.getItem('sidebar'); } catch {}
 showSide(sidebar ? sidebar === 'shown' : innerWidth > 700);
+const calColors = {blue:'#1a73e8', green:'#188038', purple:'#9334e6', orange:'#e8710a', red:'#d93025'};
+const calDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function calLunarDate(date) {  // e.g. 閏六月十七; '' outside the lunar table's years
+  const p = calLunarParts(date);
+  return p ? p.month + calLunarDayName(p.day) : '';
+}
+function calLunarDayName(day) {
+  const digits = '一二三四五六七八九';
+  return day <= 10 ? (day === 10 ? '初十' : '初' + digits[day-1])
+    : day < 20 ? '十' + digits[day-11]
+    : day === 20 ? '二十' : day < 30 ? '廿' + digits[day-21] : '三十';
+}
+const calLunarMonths = ['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','臘月'];
+const calAdd = (d,n) => new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+// Compare civil dates without daylight-saving shifts.
+const calDayNumber = d => Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) / 86400000;
+// Chinese lunar dates come from the Hong Kong Observatory's official Gregorian-Lunar conversion tables, which match the
+// sxtwl astronomical calendar on every day, for lunar years 1901-2099 (1901-02-19 to 2100-02-08); other dates have none.
+// Not the browser's Intl Chinese calendar: ICU 78 is a day off in 12 months of that range, e.g. 正月初一 2027 on Feb 7, not 6.
+// One number per lunar year: bits 0-3 its leap month (0 if none), bit 16-m set if month m has 30 days, bit 16 if the leap month has
+const CAL_LUNAR_INFO = [
+  0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,0x04ae0,  // 1901
+  0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,0x04970,  // 1911
+  0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,0x06566,  // 1921
+  0x0d4a0,0x0ea50,0x16a95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,0x0d4a0,  // 1931
+  0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,0x06ca0,  // 1941
+  0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,0x0aea6,  // 1951
+  0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,0x096d0,  // 1961
+  0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,0x095b0,  // 1971
+  0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,0x04af5,  // 1981
+  0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,0x0c960,  // 1991
+  0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,0x0a950,  // 2001
+  0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,0x07954,  // 2011
+  0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,  // 2021
+  0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,  // 2031
+  0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,  // 2041
+  0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06aa0,0x1a6c4,0x0aae0,0x092e0,  // 2051
+  0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,0x052d0,  // 2061
+  0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,0x0b273,  // 2071
+  0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,0x0e968,  // 2081
+  0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,  // 2091
+];
+const calLunarYears = (() => {  // each year's first day (as calDayNumber) and its months in order, a leap month after its month
+  let start = Date.UTC(1901, 1, 19) / 86400000;
+  return CAL_LUNAR_INFO.map(info => {
+    const months = [];
+    for (let m = 1; m <= 12; m++) {
+      months.push({month: m, leap: false, days: info & (0x10000 >> m) ? 30 : 29});
+      if ((info & 0xf) === m) months.push({month: m, leap: true, days: info & 0x10000 ? 30 : 29});
+    }
+    const year = {start, months};
+    start += months.reduce((n, x) => n + x.days, 0);
+    return year;
+  });
+})();
+function calLunarNumber(date) {  // {month, day, leap}, or null outside 1901-2099
+  const n = calDayNumber(date), year = calLunarYears.findLast(y => y.start <= n);
+  let offset = year ? n - year.start : -1;
+  for (const m of year?.months ?? []) {
+    if (offset < m.days) return {month: m.month, day: offset + 1, leap: m.leap};
+    offset -= m.days;
+  }
+  return null;
+}
+function calLunarParts(date) {  // {month: e.g. 閏六月, day}, or null
+  const p = calLunarNumber(date);
+  return p && {month: (p.leap ? '閏' : '') + calLunarMonths[p.month - 1], day: p.day};
+}
+// first date on or after `from` with this lunar month (0 = any) and day; a leap month never matches its month number
+function calFromLunar(month, day, from) {
+  for(let d=from, i=0; i<1200; i++, d=calAdd(d,1)) {
+    const p=calLunarNumber(d);
+    if(p?.day===day && (!month || (!p.leap && p.month===month))) return d;
+  }
+  return null;
+}
+function calOccurrences(event, from, to) {
+  const rule=event.recurrence;
+  if(!rule || rule.frequency==='none') return [event];
+  const original=new Date(event.start.slice(0,10)+'T12:00');
+  const last=new Date(event.end.slice(0,10)+'T12:00');
+  const span=calDayNumber(last)-calDayNumber(original);
+  const first=calAdd(from,-span), anchor=calDayNumber(original), lunar=calLunarParts(original);
+  const occurrences=[];
+  for(let day=first;calDayNumber(day)<calDayNumber(to);day=calAdd(day,1)) {
+    const key=calDate(day), delta=calDayNumber(day)-anchor;
+    if(delta<0 || (rule.until && key>rule.until)) continue;
+    let match=false;
+    if(rule.frequency==='daily') match=true;
+    else if(rule.frequency==='weekly') match=delta%7===0;
+    else if(rule.calendar==='chinese') {
+      const current=calLunarParts(day);  // either is null outside the lunar table: then only the first occurrence shows
+      match=delta===0 || (!!current && !!lunar && current.day===lunar.day && (rule.frequency==='monthly'||current.month===lunar.month));
+    } else match=day.getDate()===original.getDate() && (rule.frequency==='monthly'||day.getMonth()===original.getMonth());
+    if(match) occurrences.push({...event, start:key+event.start.slice(10), end:calDate(calAdd(day,span))+event.end.slice(10), series:event});
+  }
+  return occurrences.filter(e=>e.start<calDate(to) && e.end>(e.allDay?calDate(from):calDate(from)+'T00:00'));
+}
+// Project task dates into the calendar without copying or saving duplicate events.
+function calTodoEvents(tasks) {
+  return tasks.filter(t=>!t.completed&&!t.trashed).flatMap(task=>
+    [['when','todo','To-do'],['deadline','deadline','Deadline']].filter(([field])=>task[field]).map(([field,kind,label])=>({
+      id:task.id+':'+field, title:label+': '+task.title,
+      start:task[field], end:calDate(calAdd(new Date(task[field]+'T12:00'),1)),
+      allDay:true, color:kind==='deadline'?'red':'yellow', kind, task,
+      location:'', description:[task.notes,task.project,task.area,...task.tags].filter(Boolean).join(' ')
+    })));
+}
+let calFocus = new Date(), calMode = 'month', calEvents = [], calSearch = '';
+async function showCalendar() {
+  navigate(); chatId = null; currentProject = null; setView(false, 'calendar'); closeStacks();
+  const root = document.createElement('div'); root.className = 'calendar'; log.replaceChildren(root);
+  root.textContent = 'Loading calendar…';
+  try {
+    const [eventsResponse,tasksResponse] = await Promise.all([fetch('/api/calendar'),fetch('/api/todos')]);
+    for(const r of [eventsResponse,tasksResponse])if(!r.ok)throw Error(await errorOf(r));
+    const [events,tasks]=await Promise.all([eventsResponse.json(),tasksResponse.json()]);
+    if(root.isConnected){calEvents=events;todoTasks=tasks;renderCalendar(root);}
+  } catch(e) { if (root.isConnected) { root.textContent = 'Could not load calendar. '; const retry = document.createElement('button'); retry.className = 'ghost'; retry.textContent = 'Retry'; retry.onclick = showCalendar; root.append(retry); } }
+}
+function renderCalendar(root) {
+  root.innerHTML = `<div class="cal-toolbar"><button type="button" class="primary cal-create"><img class="icon" src="/icons/plus.svg" alt=""> Create</button><button type="button" class="ghost" data-step="0">Today</button><button type="button" class="ghost" data-step="-1" aria-label="Previous period">‹</button><button type="button" class="ghost" data-step="1" aria-label="Next period">›</button><h1></h1><select aria-label="Calendar view"><option value="month">Month</option><option value="week">Week</option><option value="day">Day</option><option value="agenda">Agenda</option></select></div><div class="cal-sub"><input type="search" placeholder="Search events" aria-label="Search events"><span></span><span class="cal-legend">To-do date</span><span class="cal-legend deadline">Deadline</span></div><div class="cal-scroll"></div>`;
+  root.querySelector('h1').textContent = calFocus.toLocaleDateString(undefined,{month:'long',year:'numeric',...(calMode==='day'?{day:'numeric'}:{})});
+  root.querySelector('.cal-sub span').textContent = `Local calendar · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+  root.querySelector('select').value = calMode;
+  root.querySelector('select').onchange = e => { calMode=e.target.value; renderCalendar(root); };
+  const search=root.querySelector('input'); search.value=calSearch;
+  search.oninput=()=>{ calSearch=search.value; drawDays(); };
+  root.querySelector('.cal-create').onclick=()=>editCalEvent(root,null,calFocus);
+  root.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
+    const n=Number(b.dataset.step);
+    calFocus=!n?new Date():calMode==='month'||calMode==='agenda'?new Date(calFocus.getFullYear(),calFocus.getMonth()+n,1):calAdd(calFocus,n*(calMode==='week'?7:1));
+    renderCalendar(root);
+  });
+  function drawDays() {
+    const area=root.querySelector('.cal-scroll'); area.replaceChildren();
+    const first=new Date(calFocus.getFullYear(),calFocus.getMonth(),1);
+    const start=calMode==='month'?calAdd(first,-first.getDay()):calMode==='week'?calAdd(calFocus,-calFocus.getDay()):calMode==='agenda'?first:calFocus;
+    const count=calMode==='month'?42:calMode==='week'?7:calMode==='agenda'?new Date(calFocus.getFullYear(),calFocus.getMonth()+1,0).getDate():1;
+    const grid=document.createElement('div'); grid.className=calMode==='agenda'?'cal-agenda':'cal-grid';
+    if(calMode==='day') grid.style.gridTemplateColumns='1fr';
+    if(calMode!=='agenda') for(let i=0;i<(calMode==='day'?1:7);i++) { const h=document.createElement('div'); h.className='cal-heading'; h.textContent=calAdd(start,i).toLocaleDateString(undefined,{weekday:'short'}); grid.append(h); }
+    const visibleEvents=[...calEvents.flatMap(e=>calOccurrences(e,start,calAdd(start,count))),...calTodoEvents(todoTasks)];
+    let matches=0;
+    for(let i=0;i<count;i++) {
+      const date=calAdd(start,i), key=calDate(date), next=calDate(calAdd(date,1));
+      const events=visibleEvents.filter(e=>e.start<next&&e.end>(e.allDay?key:key+'T00:00')&&`${e.title} ${e.location} ${e.description}`.toLowerCase().includes(calSearch.toLowerCase())).sort((a,b)=>Number(b.allDay)-Number(a.allDay)||a.start.localeCompare(b.start));
+      if(calMode==='agenda'&&!events.length) continue;
+      matches+=events.length;
+      const cell=document.createElement(calMode==='agenda'?'section':'div'); cell.className='cal-day'+(date.getMonth()!==calFocus.getMonth()?' outside':'');
+      const day=document.createElement('button'); day.className='cal-date'+(key===calDate(new Date())?' today':'');
+      day.textContent=calMode==='agenda'?date.toLocaleDateString(undefined,{month:'short',day:'numeric',weekday:'short'}):date.getDate();
+      if(calMode==='agenda') day.style.width='auto';
+      day.title='Create event on '+key; day.onclick=()=>editCalEvent(root,null,date);
+      const dateLabel=document.createElement('div'), lunar=document.createElement('span');
+      lunar.className='cal-lunar'; lunar.lang='zh-Hant'; lunar.textContent=calLunarDate(date);
+      lunar.title=lunar.textContent&&'農曆 '+lunar.textContent;
+      day.setAttribute('aria-label', key+(lunar.textContent?' · 農曆 '+lunar.textContent:'')+' · Create event');
+      dateLabel.append(day,lunar); cell.append(dateLabel);
+      const list=document.createElement('div');
+      for(const event of events) {
+        const b=document.createElement('button'); b.className='cal-event'+(event.kind?' cal-'+event.kind:''); b.style.setProperty('--event-color',event.kind==='todo'?'var(--todo)':calColors[event.color]);
+        b.textContent=(event.allDay?'':event.start.slice(0,10)<key?'↳ ':event.start.slice(11,16)+' ')+event.title+(event.recurrence?.frequency && event.recurrence.frequency!=='none'?' ↻':'');
+        b.title=`${event.title}\n${event.start} – ${event.end}${event.location?'\n'+event.location:''}`;
+        b.onclick=()=>event.task?editTodo(root,event.task):editCalEvent(root,event.series||event); list.append(b);
+      }
+      cell.append(list); cell.ondblclick=e=>{if(!e.target.closest('button'))editCalEvent(root,null,date);}; grid.append(cell);
+    }
+    area.append(grid);
+    if(calMode==='agenda'&&!matches) { const empty=document.createElement('p'); empty.className='cal-empty'; empty.textContent=calSearch?'No matching events this month.':'No events this month. Use Create to add one.'; area.append(empty); }
+  }
+  drawDays();
+}
+function editCalEvent(root,event,date=new Date()) {
+  const d=document.createElement('dialog'); d.className='event-editor';
+  d.innerHTML=`<form><h2></h2>${event?'':'<div class="cal-ai"><input name="ai" maxlength="2000" aria-label="Describe the event for AI" placeholder="Describe it, e.g. lunch with Mei next Fri 1pm at Tiong Bahru"><button type="button" class="ghost" data-ai>Fill with AI</button></div><p class="cal-ai-note muted" aria-live="polite"></p>'}<label>Title<input name="title" required maxlength="200" placeholder="Add title"></label><label class="cal-check"><input type="checkbox" name="allDay"> All day</label><label>Starts<input name="start" required type="datetime-local"></label><label>Ends <span class="end-hint"></span><input name="end" required type="datetime-local"></label><label>Repeat<select name="repeat"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><label data-repeat-calendar hidden>Repeat calendar<select name="repeatCalendar"><option value="gregorian">Gregorian (公曆)</option><option value="chinese">Chinese lunar (農曆)</option></select></label><div class="cal-lunar-pick" data-lunar-date hidden><label data-lunar-month>農曆 month<select name="lunarMonth">${calLunarMonths.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></label><label>農曆 day<select name="lunarDay">${Array.from({length:30},(_,i)=>`<option value="${i+1}">${calLunarDayName(i+1)}</option>`).join('')}</select></label></div><label data-repeat-until hidden>Repeat until (optional, Gregorian date)<input name="repeatUntil" type="date"></label><p class="cal-repeat-note muted" aria-live="polite"></p><label>Location<input name="location" maxlength="1000" placeholder="Add location"></label><label>Description<textarea name="description" rows="3" maxlength="10000"></textarea></label><label>Color<select name="color"><option value="blue">Blue</option><option value="green">Green</option><option value="purple">Purple</option><option value="orange">Orange</option><option value="red">Red</option></select></label><p role="alert"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Delete</button><button type="button" class="ghost" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div></form>`;
+  const f=d.querySelector('form'), fields=f.elements;
+  d.querySelector('h2').textContent=event?.recurrence?.frequency && event.recurrence.frequency!=='none'?'Edit recurring series':event?'Edit event':'New event';
+  const defaults={title:'',start:calDate(date)+'T09:00',end:calDate(date)+'T10:00',location:'',description:'',color:'blue',allDay:false};
+  for(const [k,v] of Object.entries(event||defaults)) if(fields[k]) { if(k==='allDay') fields[k].checked=v; else fields[k].value=v; }
+  function types(convert=false) {
+    const all=fields.allDay.checked;
+    for(const k of ['start','end']) {
+      let value=fields[k].value;
+      if(convert) value=all?value.slice(0,10):value+'T'+(k==='start'?'09:00':'10:00');
+      fields[k].type=all?'date':'datetime-local'; fields[k].value=value;
+    }
+    if(convert&&all&&fields.end.value<=fields.start.value) fields.end.value=calDate(calAdd(new Date(fields.start.value+'T12:00'),1));
+    d.querySelector('.end-hint').textContent=all?'(exclusive date)':'';
+  }
+  // Set input types before assigning saved all-day date strings.
+  types(); if(event?.allDay) { fields.start.value=event.start; fields.end.value=event.end; }
+  fields.repeat.value=event?.recurrence?.frequency||'none';
+  fields.repeatCalendar.value=event?.recurrence?.calendar||'gregorian';
+  fields.repeatUntil.value=event?.recurrence?.until||'';
+  function repeatOptions() {
+    const repeating=fields.repeat.value!=='none';
+    const lunarAllowed=['monthly','yearly'].includes(fields.repeat.value);
+    if(!lunarAllowed) fields.repeatCalendar.value='gregorian';
+    d.querySelector('[data-repeat-calendar]').hidden=!repeating;
+    fields.repeatCalendar.querySelector('[value=chinese]').disabled=!lunarAllowed;
+    d.querySelector('[data-repeat-until]').hidden=!repeating;
+    fields.repeatUntil.min=fields.start.value.slice(0,10);
+    const lunar=fields.repeatCalendar.value==='chinese';
+    const date=fields.start.value ? new Date(fields.start.value.slice(0,10)+'T12:00') : null;
+    d.querySelector('[data-lunar-date]').hidden=!lunar;
+    d.querySelector('[data-lunar-month]').hidden=fields.repeat.value!=='yearly';  // monthly repeats only need the day
+    const lunarStart=lunar && date && !isNaN(date) ? calLunarNumber(date) : null;
+    if(lunarStart) { fields.lunarMonth.value=lunarStart.month; fields.lunarDay.value=lunarStart.day; }
+    d.querySelector('.cal-repeat-note').textContent=!repeating?'':
+      (lunar && !lunarStart ? 'Chinese lunar dates are available from 19 February 1901 to 8 February 2100 only: pick a start in that range. ' : '')+
+      (lunarStart ? 'Repeats on 農曆 '+calLunarDate(date)+'. '+
+        (fields.repeat.value==='yearly'?'Leap-month dates repeat only in matching leap months. ':'Monthly repeats include leap months. '):'')+
+      'Dates missing from a month or year are skipped. Editing or deleting affects the entire series.';
+  }
+  fields.repeat.onchange=fields.repeatCalendar.onchange=fields.start.onchange=repeatOptions;
+  fields.allDay.onchange=()=>{types(true);repeatOptions();};
+  repeatOptions();
+  function moveTo(day) {  // a new start date, keeping the times and the event's length in days
+    const dayOf=k=>calDayNumber(new Date(fields[k].value.slice(0,10)+'T12:00'));
+    const span=dayOf('end')-dayOf('start')||Number(fields.allDay.checked);  // NaN or an empty all-day range -> one day
+    fields.end.value=calDate(calAdd(day,span))+fields.end.value.slice(10); fields.start.value=calDate(day)+fields.start.value.slice(10);
+  }
+  // picking a 農曆 date moves the start to its first match in the start's year; the repeat follows the start's lunar date
+  fields.lunarMonth.onchange=fields.lunarDay.onchange=()=>{
+    const year=new Date(fields.start.value.slice(0,10)+'T12:00').getFullYear()||new Date().getFullYear();
+    const day=calFromLunar(fields.repeat.value==='yearly'?Number(fields.lunarMonth.value):0,Number(fields.lunarDay.value),new Date(year,0,1));
+    if(day) moveTo(day);
+    repeatOptions();
+  };
+  async function aiFill() {  // the model only fills the form; the user checks it and saves as usual
+    const text=fields.ai.value.trim(), btn=d.querySelector('[data-ai]'), note=d.querySelector('.cal-ai-note');
+    if(!text) return fields.ai.focus();
+    btn.disabled=true; note.textContent='Drafting the event…';
+    try {
+      const r=await fetch('/api/calendar/draft',{method:'POST',headers:JSON_HEADERS,body:JSON.stringify({text,now:new Date().toString()})});
+      if(!r.ok) throw Error(await errorOf(r));
+      const draft=await r.json();
+      fields.allDay.checked=!!draft.allDay; types();  // input types first, so all-day dates are accepted
+      for(const [k,v] of Object.entries(draft)) if(k!=='allDay'&&fields[k]) fields[k].value=v;
+      note.textContent='Check the details, then Save.';
+      if(draft.lunarDay>0) {  // models can't convert lunar dates: start on this year's first match
+        const day=calFromLunar(draft.lunarMonth,draft.lunarDay,new Date(new Date().getFullYear(),0,1));
+        if(day) moveTo(day); else note.textContent=`No 農曆 ${draft.lunarMonth}/${draft.lunarDay} found: set the start date yourself.`;
+      }
+      repeatOptions();
+    } catch(e) { note.textContent=e.message; } finally { btn.disabled=false; }
+  }
+  if(!event) {
+    d.querySelector('[data-ai]').onclick=aiFill;
+    fields.ai.onkeydown=e=>{ if(e.key==='Enter'&&!e.isComposing) { e.preventDefault(); aiFill(); } };  // not the form's Save
+  }
+  d.querySelector('[data-cancel]').onclick=()=>d.close();
+  const del=d.querySelector('[data-delete]'); del.hidden=!event;
+  async function persist(method,body) {
+    const buttons=[...d.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
+    try {
+      const r=await fetch('/api/calendar'+(event?'/'+event.id:''),{method,headers:JSON_HEADERS,...(body?{body:JSON.stringify(body)}:{})});
+      if(!r.ok) throw Error(await errorOf(r));
+      const saved=await r.json(); calEvents=calEvents.filter(e=>e.id!==event?.id); if(method!=='DELETE')calEvents.push(saved);
+      d.close(); if(root.isConnected)renderCalendar(root);
+    } catch(e) { d.querySelector('[role=alert]').textContent=e.message; } finally {buttons.forEach(b=>b.disabled=false);}
+  }
+  del.onclick=async()=>{if(await showConfirm(event?.recurrence?.frequency && event.recurrence.frequency!=='none'?'Delete this entire recurring series?':'Delete this event?'))persist('DELETE');};
+  f.onsubmit=e=>{e.preventDefault(); const body=Object.fromEntries(new FormData(f)); body.allDay=fields.allDay.checked; body.recurrence={frequency:fields.repeat.value,calendar:fields.repeatCalendar.value,until:fields.repeat.value==='none'?'':fields.repeatUntil.value}; delete body.repeat; delete body.repeatCalendar; delete body.repeatUntil; delete body.ai; delete body.lunarMonth; delete body.lunarDay; if(body.end<=body.start){d.querySelector('[role=alert]').textContent='End must be after start.';return;} persist(event?'PUT':'POST',body);};
+  d.onclose=()=>d.remove(); document.body.append(d); d.showModal(); fields.title.focus();
+}
+$('#calendar').onclick=showCalendar;
+const TODO_LISTS = {inbox:['inbox','Inbox'],today:['star','Today'],upcoming:['calendar','Upcoming'],anytime:['layers','Anytime'],someday:['clock','Someday'],daystreak:['hourglass','Daystreak'],logbook:['check','Logbook'],trash:['trash','Trash']};  // [icon, name]
+let todoTasks=[], todoView='inbox', todoProject='', todoQuery='';
+const todoNotesOpen=new Set();  // ids of to-dos whose notes are unfolded, kept across redraws
+const todoToday=()=>calDate(new Date());
+function todoMatches(task,view,today=todoToday(),project='') {
+  if(view==='trash') return task.trashed;
+  if(task.trashed) return false;
+  if(view==='logbook') return task.completed;
+  if(task.completed) return false;
+  if(view==='project') return task.project===project;
+  if(view==='today') return (task.status==='scheduled' && task.when<=today) || (!!task.deadline && task.deadline<=today);
+  if(view==='upcoming') return (task.status==='scheduled' && task.when>today) || (!!task.deadline && task.deadline>today);
+  if(view==='anytime') return task.status==='anytime' || (task.status==='scheduled' && task.when<=today);
+  return task.status===view;
+}
+async function todoRequest(id,method,body) {
+  const r=await fetch('/api/todos'+(id?'/'+id:''),{method,headers:JSON_HEADERS,...(body?{body:JSON.stringify(body)}:{})});
+  if(!r.ok) throw Error(await errorOf(r));
+  const saved=await r.json(), index=todoTasks.findIndex(t=>t.id===saved.id);
+  if(index<0)todoTasks.push(saved);else todoTasks[index]=saved;
+  return saved;
+}
+let todoWeekly=null, todoWeeklyLoading=false, todoWeeklyError='';
+function renderTodoWeekly(root) {
+  const box=root.querySelector('.todo-weekly'); if(!box)return;
+  box.innerHTML='<h2><img class="icon" src="/icons/summary.svg" alt=""> Your week ahead</h2><p class="todo-weekly-dates"></p><div class="md"></div><div class="actions"><button type="button" class="mini" data-regenerate></button></div><p class="todo-weekly-status" role="status"></p>';
+  const note=box.querySelector('.todo-weekly-dates'), content=box.querySelector('.md');
+  if(todoWeekly) {
+    note.textContent=`${todoWeekly.from} – ${todoWeekly.through} · Updated ${new Date(todoWeekly.generatedAt*1000).toLocaleString()} · Next automatic refresh ${todoWeekly.nextRefresh}`;
+    content.innerHTML=md(todoWeekly.text);
+    if(todoWeekly.includedTaskCount<todoWeekly.taskCount)note.textContent+=` · Based on ${todoWeekly.includedTaskCount} of ${todoWeekly.taskCount} active tasks`;
+  } else {
+    note.textContent='Updated automatically once a week on Monday, or manually with Regenerate summary.';
+    content.textContent=todoWeeklyLoading?'Reviewing your tasks for the week…':'No weekly briefing available yet.';
+  }
+  const button=box.querySelector('[data-regenerate]');
+  button.textContent=todoWeeklyLoading?'Generating…':todoWeekly?'Regenerate summary':todoWeeklyError?'Retry summary':'Generate summary';
+  button.disabled=todoWeeklyLoading;
+  button.title='Ask AI to review your current active tasks. Daystreaks are excluded.';
+  button.onclick=()=>loadTodoWeekly(root,true);
+  box.querySelector('[role=status]').textContent=todoWeeklyLoading?(todoWeekly?'Updating from your current tasks…':''):todoWeeklyError;
+}
+async function loadTodoWeekly(root,regenerate=false) {
+  if(todoWeeklyLoading)return;
+  if(todoWeekly && todoWeekly.nextRefresh<=todoToday())todoWeekly=null;
+  todoWeeklyLoading=true;todoWeeklyError='';renderTodoWeekly(root);
+  try {
+    const r=await fetch('/api/todos/weekly-summary',{method:'POST',headers:JSON_HEADERS,body:JSON.stringify({today:todoToday(),...(regenerate?{regenerate:true}:{})})});
+    if(!r.ok)throw Error(await errorOf(r));
+    todoWeekly=await r.json();
+  } catch(e) {todoWeeklyError=e.message;}
+  finally {todoWeeklyLoading=false;const current=log.querySelector('.todo-app');if(current)renderTodoWeekly(current);}
+}
+async function showTodos() {
+  navigate(); chatId=null; currentProject=null; setView(false, 'todo'); closeStacks();
+  const root=document.createElement('div'); root.className='todo-app'; root.textContent='Loading to-dos…'; log.replaceChildren(root);
+  try {
+    const responses=await Promise.all([fetch('/api/todos'),fetch('/api/daystreaks')]);
+    for(const r of responses)if(!r.ok)throw Error(await errorOf(r));
+    const [tasks,counters]=await Promise.all(responses.map(r=>r.json()));
+    if(root.isConnected){todoTasks=tasks;daystreaks=counters;renderTodos(root);if(todoView!=='daystreak')loadTodoWeekly(root);}
+  } catch(e) {
+    if(!root.isConnected)return;
+    root.textContent='Could not load to-dos. ';
+    const retry=document.createElement('button');retry.className='ghost';retry.textContent='Retry';retry.onclick=showTodos;root.append(retry);
+  }
+}
+function renderTodos(root) {
+  clearTimeout(daystreakTimer);
+  root.innerHTML=`<nav class="todo-nav" aria-label="To-do lists"><h2>To-do</h2><div class="todo-lists"></div><h3>Projects</h3><div class="todo-projects"></div></nav><section class="todo-content"><section class="todo-weekly" aria-label="Weekly AI priority summary"></section><div class="todo-top"><h1></h1><button type="button" class="primary" data-new><img class="icon" src="/icons/plus.svg" alt=""> New to-do</button></div><p class="todo-intro"></p><input type="search" aria-label="Search tasks in this list" placeholder="Search this list…"><form class="todo-quick"><input name="title" aria-label="Quick task title" placeholder="Add a to-do, press Enter" maxlength="300" required><button class="ghost" type="submit">Add</button></form><p class="todo-status" role="status"></p><div class="todo-items"></div></section>`;
+  renderTodoWeekly(root);
+  const title=root.querySelector('h1');title.textContent=todoView==='project'?todoProject:TODO_LISTS[todoView][1];
+  const intros={inbox:'Capture ideas here. Open a task to schedule it or give it a project.',today:'Your scheduled tasks and deadlines, including anything overdue.',upcoming:'Plan ahead with start dates and deadlines.',anytime:'Available tasks you can work on whenever you have time.',someday:'Ideas and plans for later.',logbook:'Finished tasks. Uncheck one to bring it back.',trash:'Deleted tasks stay here until you restore them.',project:'Tasks grouped into one project.'};
+  root.querySelector('.todo-intro').textContent=intros[todoView];
+  const lists=root.querySelector('.todo-lists');
+  for(const [key,[symbol,name]] of Object.entries(TODO_LISTS)) {
+    const b=document.createElement('button');b.type='button';b.className=todoView===key?'active':'';b.setAttribute('aria-current',todoView===key?'page':'false');
+    const label=iconLabel(symbol,name);
+    const count=document.createElement('span');count.className='todo-count';count.textContent=key==='daystreak'?daystreaks.length:todoTasks.filter(t=>todoMatches(t,key)).length;
+    b.append(label,count);b.onclick=()=>{todoView=key;todoProject='';renderTodos(root);if(key!=='daystreak'&&!todoWeekly)loadTodoWeekly(root);};lists.append(b);
+  }
+  const projects=[...new Set(todoTasks.filter(t=>!t.trashed&&t.project).map(t=>t.project))].sort((a,b)=>a.localeCompare(b));
+  for(const project of projects) {
+    const b=document.createElement('button');b.type='button';setIconLabel(b,'folder',project);b.className=todoView==='project'&&todoProject===project?'active':'';
+    b.onclick=()=>{todoView='project';todoProject=project;renderTodos(root);};root.querySelector('.todo-projects').append(b);
+  }
+  const addProject=document.createElement('button');addProject.type='button';setIconLabel(addProject,'plus','New project');
+  addProject.onclick=async()=>{const name=await showPrompt('Project name');if(name?.trim())editTodo(root,null,{project:name.trim()});};root.querySelector('.todo-projects').append(addProject);
+  if(todoView==='daystreak'){renderDaystreaks(root);return;}
+  const search=root.querySelector('input[type=search]');search.value=todoQuery;search.oninput=()=>{todoQuery=search.value;drawTasks();};
+  root.querySelector('[data-new]').disabled = Object.hasOwn(notesLocks, notesProject) && !notesKeys[notesProject];
+  root.querySelector('[data-new]').onclick=()=>editTodo(root);
+  const quick=root.querySelector('.todo-quick');quick.hidden=['logbook','trash'].includes(todoView);
+  quick.onsubmit=async e=>{
+    e.preventDefault(); const title=quick.elements.title.value.trim();if(!title)return;
+    const button=quick.querySelector('button');button.disabled=true;
+    try {await todoRequest(null,'POST',{...todoDefaults(),title});if(root.isConnected){renderTodos(root);root.querySelector('.todo-quick input').focus();}}
+    catch(e){root.querySelector('.todo-status').textContent=e.message;}finally{button.disabled=false;}
+  };
+  function drawTasks() {
+    const holder=root.querySelector('.todo-items');holder.replaceChildren();
+    const query=todoQuery.toLowerCase();
+    let tasks=todoTasks.filter(t=>todoMatches(t,todoView,todoToday(),todoProject)&&[t.title,t.notes,t.project,t.area,...t.tags,...t.checklist.map(i=>i.text)].join(' ').toLowerCase().includes(query));
+    const group=t=>todoView==='today'?(t.evening?'This evening':'Today'):todoView==='upcoming'?['when','deadline'].map(k=>t[k]).filter(d=>d&&d>todoToday()).sort()[0]:todoView==='logbook'?new Date(t.completedAt*1000).toLocaleDateString():t.project||'To-dos';
+    tasks.sort((a,b)=>todoView==='logbook'?b.completedAt-a.completedAt:group(a).localeCompare(group(b))||Number(a.evening)-Number(b.evening)||a.createdAt-b.createdAt);
+    if(todoView==='today')tasks.sort((a,b)=>Number(a.evening)-Number(b.evening));
+    if(!tasks.length){const empty=document.createElement('div');empty.className='todo-empty';const strong=document.createElement('strong');strong.textContent=query?'No matching to-dos':todoView==='today'?'A clear day':todoView==='logbook'?'Your progress starts here':'Nothing here yet';empty.append(strong,query?'Try another search.':todoView==='trash'?'Deleted tasks will appear here.':'Add a task or schedule one from your Inbox.');holder.append(empty);return;}
+    let previous=null;
+    for(const task of tasks) {
+      const heading=group(task);if(heading!==previous){const h=document.createElement('h2');h.className='todo-section-title';h.textContent=heading;holder.append(h);previous=heading;}
+      const row=document.createElement('div');row.className='todo-row'+(task.completed?' done':'');
+      const check=document.createElement('input');check.type='checkbox';check.checked=task.completed;check.disabled=task.trashed;check.setAttribute('aria-label',(task.completed?'Reopen ':'Complete ')+task.title);
+      check.onchange=async()=>{check.disabled=true;try{await todoRequest(task.id,'PATCH',{completed:check.checked});if(root.isConnected)renderTodos(root);}catch(e){check.checked=!check.checked;check.disabled=false;root.querySelector('.todo-status').textContent=e.message;}};
+      const open=document.createElement('button');open.type='button';open.className='todo-open';open.onclick=()=>editTodo(root,task);
+      const text=document.createElement('span');text.className='todo-title';text.textContent=task.title;open.append(text);
+      const meta=document.createElement('span');meta.className='todo-meta';
+      function badge(text,cls=''){const s=document.createElement('span');s.className=cls;s.textContent=text;meta.append(s);}
+      if(task.when)badge('Start '+task.when);
+      if(task.deadline)badge('⚑ '+task.deadline,task.deadline<todoToday()&&!task.completed?'overdue':'');
+      if(task.area)badge(task.area);
+      if(task.checklist.length)badge(task.checklist.filter(i=>i.done).length+'/'+task.checklist.length+' checklist');
+      task.tags.forEach(t=>badge(t,'todo-tag'));open.append(meta);
+      const body=document.createElement('div');body.className='todo-body';body.append(open);
+      if(task.notes) {  // folded under the title, as Markdown; a search that matches the notes unfolds them
+        const notes=document.createElement('details');notes.className='todo-notes';
+        notes.innerHTML='<summary>Notes</summary><div class="md"></div>';notes.lastChild.innerHTML=md(task.notes);
+        notes.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener';});  // never navigate away from the list
+        notes.open=todoNotesOpen.has(task.id)||(!!query&&task.notes.toLowerCase().includes(query));
+        notes.ontoggle=()=>notes.open?todoNotesOpen.add(task.id):todoNotesOpen.delete(task.id);
+        body.append(notes);
+      }
+      row.append(check,body);
+      if(task.trashed){const restore=document.createElement('button');restore.type='button';restore.className='mini';restore.textContent='Restore';restore.onclick=async()=>{restore.disabled=true;try{await todoRequest(task.id,'PATCH',{trashed:false});if(root.isConnected)renderTodos(root);}catch(e){restore.disabled=false;root.querySelector('.todo-status').textContent=e.message;}};row.append(restore);}
+      holder.append(row);
+    }
+  }
+  drawTasks();
+}
+function todoDefaults() {
+  const status=todoView==='today'||todoView==='upcoming'?'scheduled':['anytime','someday'].includes(todoView)?todoView:todoView==='project'?'anytime':'inbox';
+  return {title:'',notes:'',status,when:status==='scheduled'?calDate(calAdd(new Date(),todoView==='upcoming'?1:0)):'',deadline:'',evening:false,project:todoView==='project'?todoProject:'',area:'',tags:[],checklist:[],completed:false,trashed:false};
+}
+function editTodo(root,task,overrides={}) {
+  const data={...todoDefaults(),...task,...overrides};
+  const d=document.createElement('dialog');d.className='event-editor todo-editor';
+  d.innerHTML=`<form><h2></h2><label class="cal-check" data-completed><input name="completed" type="checkbox"> Completed</label><label>Title<input name="title" required maxlength="300" placeholder="What needs to get done?"></label><label>Notes<textarea name="notes" rows="3" maxlength="20000" placeholder="Add details… Markdown works: **bold**, - lists, [links](https://…)"></textarea></label><label>When<select name="status"><option value="inbox">Inbox</option><option value="anytime">Anytime</option><option value="someday">Someday</option><option value="scheduled">On a date…</option></select></label><div class="todo-dates"><label data-when>Start date<input type="date" name="when"></label><label>Deadline (optional)<input type="date" name="deadline"></label></div><label class="cal-check"><input type="checkbox" name="evening"> This evening</label><label>Project<input name="project" maxlength="120" list="todo-project-options" placeholder="Choose or create a project"><datalist id="todo-project-options"></datalist></label><label>Area<input name="area" maxlength="120" placeholder="e.g. Work, Personal, Research"></label><label>Tags (comma separated)<input name="tags" placeholder="e.g. writing, errands"></label><label>Checklist</label><div class="todo-checklist"></div><button type="button" class="mini todo-add-check"><img class="icon" src="/icons/plus.svg" alt=""> Add checklist item</button><p role="alert" class="todo-status"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Move to Trash</button><button type="button" class="ghost" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div></form>`;
+  const f=d.querySelector('form'),fields=f.elements;
+  d.querySelector('h2').textContent=task?'Edit to-do':'New to-do';
+  for(const k of ['title','notes','status','when','deadline','project','area'])fields[k].value=data[k];
+  fields.tags.value=data.tags.join(', ');fields.evening.checked=data.evening;fields.completed.checked=data.completed;d.querySelector('[data-completed]').hidden=!task;
+  const options=d.querySelector('datalist');[...new Set(todoTasks.filter(t=>t.project&&!t.trashed).map(t=>t.project))].forEach(name=>{const o=document.createElement('option');o.value=name;options.append(o);});
+  const schedule=()=>{const scheduled=fields.status.value==='scheduled';d.querySelector('[data-when]').hidden=!scheduled;fields.when.required=scheduled;if(scheduled&&!fields.when.value)fields.when.value=todoToday();};
+  fields.status.onchange=schedule;schedule();
+  fields.evening.onchange=()=>{if(fields.evening.checked){fields.status.value='scheduled';fields.when.value=todoToday();schedule();}};
+  function addCheck(item={text:'',done:false},focus=false) {
+    const row=document.createElement('div');row.className='todo-check-item';
+    const check=document.createElement('input');check.type='checkbox';check.checked=item.done;check.setAttribute('aria-label','Checklist item completed');
+    const text=document.createElement('input');text.type='text';text.maxLength=500;text.value=item.text;text.placeholder='Checklist item';text.setAttribute('aria-label','Checklist item');
+    const remove=document.createElement('button');remove.type='button';remove.className='x';remove.append(icon('close'));remove.setAttribute('aria-label','Remove checklist item');remove.onclick=()=>row.remove();
+    row.append(check,text,remove);d.querySelector('.todo-checklist').append(row);if(focus)text.focus();
+  }
+  data.checklist.forEach(i=>addCheck(i));d.querySelector('.todo-add-check').onclick=()=>addCheck(undefined,true);
+  d.querySelector('[data-cancel]').onclick=()=>d.close();
+  const del=d.querySelector('[data-delete]');del.hidden=!task;del.textContent=task?.trashed?'Restore':'Move to Trash';
+  async function persist(method,body) {
+    const buttons=[...d.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+    try{await todoRequest(task?.id,method,body);d.close();if(root.isConnected){if(root.classList.contains('calendar'))renderCalendar(root);else renderTodos(root);}}
+    catch(e){d.querySelector('[role=alert]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}
+  }
+  del.onclick=()=>persist(task.trashed?'PATCH':'DELETE',task.trashed?{trashed:false}:undefined);
+  f.onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(f));body.evening=fields.evening.checked;body.completed=fields.completed.checked;body.tags=fields.tags.value.split(',').map(t=>t.trim()).filter(Boolean);body.checklist=[...d.querySelectorAll('.todo-check-item')].map(row=>({text:row.querySelector('[type=text]').value.trim(),done:row.querySelector('[type=checkbox]').checked})).filter(i=>i.text);persist(task?'PATCH':'POST',body);};
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();fields.title.focus();
+}
+let daystreaks=[], daystreakTimer=null;
+const daystreakDays=(since,today=todoToday())=>Math.max(0,calDayNumber(new Date(today+'T12:00'))-calDayNumber(new Date(since+'T12:00')));
+function renderDaystreaks(root) {
+  const content=root.querySelector('.todo-content');
+  content.innerHTML='<div class="todo-top"><h1>Daystreak</h1><button type="button" class="primary" data-new><img class="icon" src="/icons/plus.svg" alt=""> New Daystreak</button></div><p class="todo-intro">Count the days since a past event. Local only — these counters are never sent to AI.</p><input type="search" aria-label="Search Daystreaks" placeholder="Search Daystreaks…"><div class="daystreak-cards"></div>';
+  content.querySelector('[data-new]').onclick=()=>editDaystreak(root);
+  const search=content.querySelector('input'), cards=content.querySelector('.daystreak-cards');
+  search.oninput=draw;draw();
+  function draw() {
+    cards.replaceChildren();
+    const entries=daystreaks.filter(s=>s.title.toLowerCase().includes(search.value.toLowerCase())).sort((a,b)=>b.since.localeCompare(a.since));
+    if(!entries.length){const empty=document.createElement('p');empty.className='todo-empty';empty.textContent=search.value?'No matching Daystreaks.':'Add a past event to start counting its days.';cards.append(empty);}
+    for(const entry of entries) {
+      const card=document.createElement('button');card.type='button';card.className='daystreak-card';
+      const count=daystreakDays(entry.since), number=document.createElement('strong'), label=document.createElement('span'), since=document.createElement('small');
+      number.textContent=count.toLocaleString();label.textContent=entry.title;since.textContent=`${count===1?'day':'days'} since ${entry.since}`;
+      card.append(number,label,since);card.onclick=()=>editDaystreak(root,entry);cards.append(card);
+    }
+  }
+  // Recompute civil-day differences after local midnight, even if this panel stays open.
+  clearTimeout(daystreakTimer);
+  const midnight=new Date();midnight.setHours(24,0,0,0);
+  daystreakTimer=setTimeout(()=>{if(root.isConnected&&todoView==='daystreak')renderTodos(root);},midnight-Date.now()+1000);
+}
+function editDaystreak(root,entry=null) {
+  const d=document.createElement('dialog');d.className='event-editor';
+  d.innerHTML='<form><h2></h2><p class="muted">A local day counter. Nothing here is sent to AI.</p><label>Event title<input name="title" required maxlength="300" placeholder="e.g. Moved to Singapore"></label><label>Event date<input name="since" type="date" required></label><p role="alert"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Delete</button><button type="button" class="ghost" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div></form>';
+  const form=d.querySelector('form');d.querySelector('h2').textContent=entry?'Edit Daystreak':'New Daystreak';
+  form.elements.title.value=entry?.title||'';form.elements.since.max=todoToday();form.elements.since.value=entry?.since||todoToday();
+  d.querySelector('[data-cancel]').onclick=()=>d.close();
+  const del=d.querySelector('[data-delete]');del.hidden=!entry;del.onclick=async()=>{if(await showConfirm('Delete this Daystreak?'))persist('DELETE');};
+  async function persist(method,body) {
+    const buttons=[...d.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+    try {
+      const r=await fetch('/api/daystreaks'+(entry?'/'+entry.id:''),{method,headers:JSON_HEADERS,...(body?{body:JSON.stringify(body)}:{})});
+      if(!r.ok)throw Error(await errorOf(r));
+      const saved=await r.json();daystreaks=daystreaks.filter(s=>s.id!==entry?.id);if(method!=='DELETE')daystreaks.push(saved);
+      d.close();if(root.isConnected)renderTodos(root);
+    }catch(e){d.querySelector('[role=alert]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}
+  }
+  form.onsubmit=e=>{e.preventDefault();persist(entry?'PATCH':'POST',{title:form.elements.title.value,since:form.elements.since.value,today:todoToday()});};
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();form.elements.title.focus();
+}
+
+$('#todo').onclick=showTodos;
+
+async function showWriting() {  // the user's own writing; its style profile is what the write-in-my-style skill imitates
+  navigate();
+  chatId = null;
+  currentProject = null;
+  setView(false, 'writing');
+  closeStacks();
+  const view = document.createElement('div');
+  view.className = 'lib';
+  view.innerHTML = `<h1>Writing library</h1>
+    <p class="muted">Add papers, theses and reports you wrote yourself. The chat model sums up how you write with the writing-style-profile skill,
+      and the write-in-my-style skill follows that profile whenever you ask for help writing a paper.</p>
+    <p class="actions">
+      <button type="button" class="primary" data-act="upload"><img class="icon" src="/icons/upload.svg" alt=""> Add your writing</button>
+      <button type="button" class="ghost" data-act="style" hidden>Update style profile</button>
+    </p>
+    <input type="file" accept=".pdf,.docx,.txt,.md,.tex,.html,.htm,.epub" multiple hidden>
+    <p class="muted" role="status">Loading…</p>
+    <details class="overview" open><summary></summary><div class="md"></div></details>
+    <h2 data-samples></h2>
+    <ul class="docs"></ul>`;
+  log.replaceChildren(view);
+  const status = view.querySelector('[role=status]'), picker = view.querySelector('input[type=file]');
+  const buttons = view.querySelectorAll('[data-act]');
+  function draw(lib) {
+    const summary = view.querySelector('summary');
+    setIconLabel(summary, 'summary', lib.style ? 'Your writing style profile' : 'No style profile yet');
+    if (lib.style_updated) summary.append(` · updated ${new Date(lib.style_updated * 1000).toLocaleDateString()}`);
+    // sanitised: the profile is model output
+    view.querySelector('.md').innerHTML = md(lib.style || 'Add some of your own writing and the profile appears here.');
+    view.querySelector('[data-act=style]').hidden = !lib.samples.length;
+    view.querySelector('[data-samples]').textContent = `Samples (${lib.samples.length})`;  // not 'h2': the profile has its own
+    view.querySelector('.docs').replaceChildren(...lib.samples.map(s => {
+      const name = document.createElement('span');
+      name.className = 'name';
+      setIconLabel(name, 'file', s.name);
+      const info = document.createElement('span');
+      info.textContent = `${s.words.toLocaleString()} words`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'x';
+      del.append(icon('close'));
+      del.setAttribute('aria-label', `Remove ${s.name}`);
+      del.onclick = async () => {
+        if (await showConfirm(`Remove ${s.name}? Your style profile is rewritten without it.`))
+          act(`/api/writing/${s.id}`, 'DELETE', null, `Removing ${s.name} and updating your style profile…`);
+      };
+      const li = document.createElement('li');
+      li.append(name, info, del);
+      return li;
+    }));
+  }
+  async function act(url, method, body, busy) {  // every change answers with the whole library
+    buttons.forEach(b => b.disabled = true);
+    status.textContent = busy;
+    try {
+      const r = await fetch(url, {method, headers: {'X-CSRFToken': csrf}, ...(body ? {body} : {})});
+      if (!r.ok) throw Error(await errorOf(r));
+      const lib = await r.json();
+      status.textContent = '';
+      if (view.isConnected) draw(lib);
+      // the style profile is rewritten in a background job; the samples are already saved
+      for (let job = lib.job; job;) {
+        job = await followJob(job, status);
+        if (job.status === 'done') { if (view.isConnected) draw(job.result); job = null; }
+        else if (job.status === 'failed' && view.isConnected
+          && await showConfirm(`Your samples are saved, but the style profile was not updated: ${job.error}\n\nTry again?`)) job = await retryJob(job);
+        else job = null;  // cancelled, or not retried: the previous profile stays
+      }
+    } catch (e) {
+      status.textContent = '';
+      showAlert(e.message);
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+    }
+  }
+  view.querySelector('[data-act=upload]').onclick = () => picker.click();
+  view.querySelector('[data-act=style]').onclick = () => act('/api/writing/style', 'POST', null, 'Updating your style profile…');
+  picker.onchange = () => {
+    const form = new FormData();
+    for (const f of picker.files) form.append('file', f);
+    const n = picker.files.length;
+    picker.value = '';
+    act('/api/writing', 'POST', form, `Reading ${n} file${n > 1 ? 's' : ''} and updating your style profile… this takes a minute or two`);
+  };
+  act('/api/writing', 'GET', null, 'Loading…');
+}
+$('#writing').onclick = showWriting;
+
+// Notes: OneNote-style pages, organised project > section > page; pages without a project wait under "To be classified".
+// Local only (see AI_DATA_POLICY.md): nothing here calls the model.
+let notesAll = [], notesProject = '', notesSection = null, notesPageId = null, notesQuery = '', notesSuggest = [];
+let notesSaving = Promise.resolve(), notesTimer = null, notesPending = null;  // edits save after a pause, one request at a time
+const noteTitle = n => n.title || 'Untitled page';
+const notePlace = n => n.project ? [n.project, n.section].filter(Boolean).join(' › ') : 'To be classified';
+const noteSnippet = text => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')  // plain text for the page list: links keep their words,
+  .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/gm, '').replace(/[#*_`>~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);  // list and task markers go
+// what Ask project / section / page sends: that scope's pages only (drafts only as a single page), in reading order
+const notesInScope = (pages, {project = '', section = '', pageId = ''}) => pages.filter(n => pageId ? n.id === pageId
+  : project && n.project === project && (!section || n.section === section)).sort((a, b) => a.section.localeCompare(b.section) || a.createdAt - b.createdAt);
+const notesExport = (label, pages) => `# Notes: ${label}\n\n${pages.length} page${pages.length === 1 ? '' : 's'} from my own notebook.\n`
+  + pages.map(n => `\n---\n\n## ${noteTitle(n)}\n_${notePlace(n)} · last edited ${new Date(n.updatedAt * 1000).toLocaleDateString()}_\n\n${n.body.trim()}\n`).join('');
+// Export: a page as Markdown whose YAML front matter says what and where it is (JSON strings are valid YAML strings)
+const noteMarkdown = (n, now = new Date()) => ['---', `title: ${JSON.stringify(noteTitle(n))}`,
+  ...(n.project ? [`project: ${JSON.stringify(n.project)}`] : []), ...(n.section ? [`section: ${JSON.stringify(n.section)}`] : []),
+  `location: ${JSON.stringify(notePlace(n))}`, `created: ${new Date(n.createdAt * 1000).toISOString()}`,
+  `updated: ${new Date(n.updatedAt * 1000).toISOString()}`, `exported: ${now.toISOString()}`, 'source: PAI Notes', '---', '',
+  `# ${noteTitle(n)}`, '', n.body.trim(), ''].join('\n');
+// characters Windows forbids in file names become spaces; it also drops trailing dots and spaces
+const noteFileName = n => (noteTitle(n).replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 100) || 'Untitled page') + '.md';
+// Unlock keys are deliberately never persisted in browser storage.
+let notesKeys = {}, notesLocks = {};
+const notesHeaders = () => ({...JSON_HEADERS, 'X-Notes-Keys': Object.values(notesKeys).join(',')});
+async function notesRequest(url, method = 'GET', body) {
+  const r = await fetch(url, {method, headers: notesHeaders(), body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'});
+  if (!r.ok) throw Error(await errorOf(r));
+  return r.json();
+}
+function notesRelock(project) {
+  const headers = notesHeaders();
+  if (project) headers['X-Notes-Keys'] = notesKeys[project] || '';
+  const saving = notesFlush();
+  if (project) delete notesKeys[project]; else notesKeys = {};
+  notesAll = notesAll.filter(n => project ? n.project !== project : !Object.hasOwn(notesLocks, n.project));
+  document.querySelector('.notes-app')?.replaceChildren();
+  // Flush captures its headers before the key is forgotten; revoke after pending saves finish.
+  return saving.then(() => fetch('/api/notes/unlock', {method: 'DELETE', headers, keepalive: true}));
+}
+async function notesReload(root) {
+  const [pages, locks] = await Promise.all([notesRequest('/api/notes'), notesRequest('/api/notes/locks')]);
+  if (!root.isConnected) return;
+  notesAll = pages; notesLocks = locks; renderNotes(root);
+}
+async function notesPassword(root, project, action) {
+  const signal = navController.signal;
+  try {
+    await notesFlush();
+    if (action === 'lock') await notesRelock(project);
+    else {
+      const password = action === 'remove' ? undefined : await modal(action === 'unlock' ? `Password for ${project}` : `Set password for ${project}`, {cancel: true, field: true, password: true});
+      if (signal.aborted || !root.isConnected || password === null) return;
+      if (action !== 'remove' && !password) return;
+      if (action === 'set' && password !== await modal('Confirm password', {cancel: true, field: true, password: true})) { showAlert('Passwords did not match. Password unchanged.'); return; }
+      if (signal.aborted || !root.isConnected) return;
+      const result = await notesRequest(action === 'unlock' ? '/api/notes/unlock' : '/api/notes/locks', action === 'remove' ? 'DELETE' : 'POST', {project, password});
+      if (signal.aborted || !root.isConnected) {
+        if (result.key) fetch('/api/notes/unlock', {method: 'DELETE', headers: {...JSON_HEADERS, 'X-Notes-Keys': result.key}, keepalive: true});
+        return;
+      }
+      if (result.key) notesKeys[project] = result.key; else delete notesKeys[project];
+      notesProject = project; notesSection = null; notesPageId = null; notesQuery = '';
+    }
+    await notesReload(root);
+  } catch (e) { showAlert(e.message); }
+}
+const notesStatus = text => { const s = log.querySelector('.notes-status'); if (s) s.textContent = text; };
+function notesFlush() {
+  clearTimeout(notesTimer);
+  if (!notesPending) return notesSaving;
+  const {page, fields} = notesPending, body = JSON.stringify(fields), headers = notesHeaders();
+  notesPending = null;
+  notesSaving = notesSaving.then(async () => {
+    // keepalive lets a save started as the tab closes finish; browsers cap such requests at 64 KB
+    const r = await fetch('/api/notes/' + page.id, {method: 'PATCH', headers, body, keepalive: body.length < 60000});
+    if (!r.ok) throw Error(await errorOf(r));
+    page.updatedAt = (await r.json()).updatedAt;  // only the time: the page may already hold newer typing than this save
+    notesStatus('Saved');
+  }).catch(e => notesStatus('Not saved: ' + e.message));
+  return notesSaving;
+}
+function notesEdit(page, fields, wait = 600) {  // the page object changes at once, the server after a pause in typing
+  Object.assign(page, fields);
+  if (notesPending && notesPending.page !== page) notesFlush();
+  notesPending = {page, fields: {...notesPending?.fields, ...fields}};
+  notesStatus('Saving…');
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(notesFlush, wait);
+}
+addEventListener('pagehide', () => { notesRelock(); });
+addEventListener('pageshow', e => { if (e.persisted && document.querySelector('.notes-app')) showNotes(); });
+
+function notesAsk(scope) {  // a new chat with the scope's notes attached; nothing is sent until the user sends a question
+  const pages = notesInScope(notesAll, scope);
+  const label = scope.pageId ? noteTitle(pages[0]) : [scope.project, scope.section].filter(Boolean).join(' › ');
+  const text = notesExport(label, pages);
+  // shortcut: the notes go whole into the chat, like an attached text file (500 KB cap); bigger projects are asked a section at a time
+  if (new Blob([text]).size > 500_000) return showAlert(`The notes in ${label} are too large (max 500 KB) to send at once. Ask a section or a page instead.`);
+  notesFlush();
+  newChat();
+  textFiles.push({name: `Notes - ${label.replaceAll(' › ', ' - ')}.md`, text});
+  renderThumbs();
+  log.querySelector('.empty').textContent = `Ask anything about your notes in ${label}.`;
+}
+
+async function showNotes() {
+  const signal = navigate();
+  chatId = null; currentProject = null; setView(false, 'notes'); closeStacks();
+  const root = document.createElement('div');
+  root.className = 'notes-app';
+  root.textContent = 'Loading notes…';
+  log.replaceChildren(root);
+  try {
+    await notesFlush();  // so the pages loaded below include the last edit
+    const [pages, tasks, projects, locks] = await Promise.all(['/api/notes', '/api/todos', '/api/projects', '/api/notes/locks'].map(u => loadView(u, signal)));
+    if (signal.aborted) return;
+    notesAll = pages; notesLocks = locks;
+    notesSuggest = [...tasks.map(t => t.project), ...projects.map(p => p.name)];  // existing to-do and PDF projects, offered when filing a page
+    renderNotes(root);
+  } catch (e) {
+    if (!root.isConnected) return;
+    root.textContent = 'Could not load notes. ';
+    const retry = document.createElement('button');
+    retry.className = 'ghost'; retry.textContent = 'Retry'; retry.onclick = showNotes;
+    root.append(retry);
+  }
+}
+
+async function notesCreate(root, fields) {  // a new project or section starts with an untitled page, as in OneNote
+  await notesFlush();
+  const r = await fetch('/api/notes', {method: 'POST', headers: notesHeaders(), body: JSON.stringify(fields)});
+  if (!r.ok) return showAlert(await errorOf(r));
+  const page = await r.json();
+  notesAll.push(page);
+  if (page.project !== notesProject || page.section) notesSection = page.section || null;
+  notesProject = page.project; notesQuery = ''; notesPageId = page.id;
+  if (root.isConnected) { renderNotes(root); root.querySelector('.notes-title').focus(); }
+}
+
+function renderNotes(root) {
+  root.innerHTML = `<nav class="notes-nav" aria-label="Notebooks"><h2>Notes</h2><div class="notes-tree"></div></nav>
+    <section class="notes-pages" aria-label="Pages"><div class="notes-pages-top"><p class="muted notes-where"></p><h1></h1></div>
+      <div class="actions"><button type="button" class="primary" data-new title="New page here"><img class="icon" src="/icons/plus.svg" alt=""> Page</button>
+        <button type="button" class="ghost" data-ask><img class="icon" src="/icons/chat.svg" alt=""> <span></span></button></div>
+      <input type="search" aria-label="Search all notes" placeholder="Search all notes…"><ul class="notes-list"></ul></section>
+    <article class="notes-page" aria-label="Page"></article>`;
+  const tree = root.querySelector('.notes-tree');
+  const go = (project, section = null) => { notesFlush(); notesProject = project; notesSection = section; notesQuery = ''; notesPageId = null; renderNotes(root); };
+  const item = (iconName, label, count, active, onclick, cls = '') => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = cls + (active ? ' active' : ''); b.onclick = onclick;
+    b.append(iconLabel(iconName, label));
+    if (count != null) { const c = document.createElement('span'); c.className = 'todo-count'; c.textContent = count; b.append(c); }
+    tree.append(b);
+  };
+  item('inbox', 'To be classified', notesAll.filter(n => !n.project).length, !notesProject, () => go(''));
+  const heading = document.createElement('h3'); heading.textContent = 'Projects'; tree.append(heading);
+  for (const p of [...new Set([...notesAll.map(n => n.project).filter(Boolean), ...Object.keys(notesLocks)])].sort((a, b) => a.localeCompare(b))) {
+    const pages = notesAll.filter(n => n.project === p);
+    const protectedProject = Object.hasOwn(notesLocks, p), locked = protectedProject && !notesKeys[p];
+    item(locked ? 'lock' : 'folder', p, locked ? notesLocks[p] : pages.length, notesProject === p && notesSection === null, () => locked ? notesPassword(root, p, 'unlock') : go(p));
+    if (locked) continue;
+    item(protectedProject ? 'lock' : 'unlock', protectedProject ? `Lock ${p}` : `Protect ${p}`, null, false, () => notesPassword(root, p, protectedProject ? 'lock' : 'set'), 'sub');
+    if (protectedProject && p === notesProject) {
+      item('edit', 'Change password', null, false, () => notesPassword(root, p, 'set'), 'sub');
+      item('unlock', 'Remove password', null, false, async () => { if (await showConfirm(`Remove password from ${p}?`)) notesPassword(root, p, 'remove'); }, 'sub');
+    }
+    if (p !== notesProject) continue;  // like OneNote's notebook list, the open project shows its sections
+    for (const s of [...new Set(pages.map(n => n.section).filter(Boolean))].sort((a, b) => a.localeCompare(b)))
+      item('layers', s, pages.filter(n => n.section === s).length, notesSection === s, () => go(p, s), 'sub');
+    item('plus', 'New section', null, false, async () => { const s = (await showPrompt('Section name'))?.trim(); if (s) notesCreate(root, {project: p, section: s}); }, 'sub');
+  }
+  item('plus', 'New project', null, false, async () => { const p = (await showPrompt('Project name'))?.trim(); if (p) notesCreate(root, {project: p}); });
+  root.querySelector('[data-new]').disabled = Object.hasOwn(notesLocks, notesProject) && !notesKeys[notesProject];
+  root.querySelector('[data-new]').onclick = () => notesCreate(root, {project: notesProject, section: notesSection || ''});
+  root.querySelector('[data-ask]').onclick = () => notesAsk({project: notesProject, section: notesSection || ''});
+  const search = root.querySelector('input[type=search]');
+  search.value = notesQuery;
+  search.oninput = () => {  // only the list (and the page, if clearing the search opens another), so the search box keeps focus
+    const open = notesPageId;
+    notesQuery = search.value; drawList();
+    if (notesPageId !== open) drawPage();
+  };
+
+  function drawList() {
+    const list = root.querySelector('.notes-list'), q = notesQuery.trim().toLowerCase();
+    root.querySelector('.notes-pages h1').textContent = q ? 'Search results' : notesSection || notesProject || 'To be classified';
+    root.querySelector('.notes-where').textContent = q ? 'All notes' : notesSection ? notesProject : notesProject ? 'All sections' : 'Drafts without a project';
+    const pages = notesAll.filter(n => q ? [n.title, n.body, n.project, n.section].join(' ').toLowerCase().includes(q)
+      : n.project === notesProject && (notesSection === null || n.section === notesSection)).sort((a, b) => b.createdAt - a.createdAt);
+    if (!q && !pages.some(n => n.id === notesPageId)) notesPageId = pages[0]?.id ?? null;  // open the newest, as OneNote does
+    const ask = root.querySelector('[data-ask]');  // a project or a section; drafts are asked one page at a time
+    ask.hidden = !!q || !notesProject || !pages.length;
+    ask.lastChild.textContent = notesSection ? 'Ask section' : 'Ask project';
+    ask.title = `Start a chat with the ${pages.length} page${pages.length === 1 ? '' : 's'} here attached, to ask the model about them`;
+    list.replaceChildren();
+    if (!pages.length) {
+      const li = document.createElement('li');
+      li.className = 'notes-empty muted';
+      li.textContent = q ? 'No notes match.' : 'No pages here yet. Add one with + Page.';
+      list.append(li);
+    }
+    for (const n of pages) {
+      const b = document.createElement('button'), title = document.createElement('strong'), meta = document.createElement('small'), snip = document.createElement('span');
+      b.type = 'button'; b.className = 'notes-item' + (n.id === notesPageId ? ' active' : ''); b.dataset.id = n.id;
+      title.textContent = noteTitle(n);
+      const place = q ? notePlace(n) : notesSection === null && n.section ? n.section : '';
+      meta.textContent = (place ? place + ' · ' : '') + new Date(n.updatedAt * 1000).toLocaleDateString();
+      snip.textContent = noteSnippet(n.body);
+      b.append(title, meta, snip);
+      b.onclick = () => { notesFlush(); notesPageId = n.id; drawList(); drawPage(); };
+      const li = document.createElement('li'); li.append(b); list.append(li);
+    }
+  }
+
+  function drawPage() {
+    const box = root.querySelector('.notes-page'), page = notesAll.find(n => n.id === notesPageId);
+    if (!page) {
+      box.innerHTML = '<div class="notes-blank"><img class="icon" src="/icons/notebook.svg" alt=""><p>Select a page, or add one with <strong>+ Page</strong>.</p></div>';
+      return;
+    }
+    box.innerHTML = `<div class="notes-crumbs"><img class="icon" src="/icons/folder.svg" alt="">
+        <input name="project" list="notes-projects" aria-label="Project: type another to move this page" placeholder="To be classified" maxlength="120">
+        <span class="notes-sec"><span aria-hidden="true">›</span><input name="section" list="notes-sections" aria-label="Section" placeholder="No section" maxlength="120"></span>
+        <datalist id="notes-projects"></datalist><datalist id="notes-sections"></datalist></div>
+      <input class="notes-title" name="title" aria-label="Page title" placeholder="Untitled page" maxlength="200">
+      <div class="notes-bar"><span class="muted notes-status" role="status"></span>
+        <span class="notes-mode" role="group" aria-label="View"><button type="button" class="mini" data-mode="edit">Edit</button><button type="button" class="mini" data-mode="preview">Preview</button></span>
+        <button type="button" class="mini" data-ask title="Start a chat with this page attached, to ask the model about it"><img class="icon" src="/icons/chat.svg" alt=""> Ask page</button>
+        <button type="button" class="mini" data-export title="Download this page as a Markdown file"><img class="icon" src="/icons/download.svg" alt=""> Export</button>
+        <button type="button" class="mini danger" data-delete>Delete</button></div>
+      <textarea class="notes-body" name="body" aria-label="Page text, in Markdown" maxlength="200000"
+        placeholder="Write in Markdown: # headings, **bold**, - lists, - [ ] tasks, [links](https://…)"></textarea>
+      <div class="md notes-preview" title="Click to edit"></div>`;
+    const field = name => box.querySelector(`[name=${name}]`), body = field('body'), preview = box.querySelector('.notes-preview');
+    field('project').value = page.project; field('section').value = page.section; field('title').value = page.title; body.value = page.body;
+    box.querySelector('.notes-sec').hidden = !page.project;  // drafts have no sections
+    const options = values => [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b)).map(v => new Option(v));
+    box.querySelector('#notes-projects').append(...options([...notesAll.map(n => n.project), ...notesSuggest]));
+    box.querySelector('#notes-sections').append(...options(notesAll.filter(n => n.project === page.project).map(n => n.section)));
+    notesStatus(notesPending?.page === page ? 'Saving…' : `Created ${new Date(page.createdAt * 1000).toLocaleDateString()}`);
+    field('title').oninput = () => {
+      notesEdit(page, {title: field('title').value});
+      const listed = root.querySelector(`.notes-item[data-id="${page.id}"] strong`);
+      if (listed) listed.textContent = noteTitle(page);
+    };
+    body.oninput = () => notesEdit(page, {body: body.value});
+    field('project').onchange = field('section').onchange = () => {  // typing another project or section moves the page there
+      const project = field('project').value.trim(), section = project ? field('section').value.trim() : '';
+      if (project === page.project && section === page.section) return;
+      if (Object.hasOwn(notesLocks, project) && !notesKeys[project]) { field('project').value = page.project; field('section').value = page.section; showAlert('Unlock the destination project before moving this page.'); return; }
+      notesEdit(page, {project, section}, 0);
+      notesProject = project; notesSection = section || null; notesQuery = '';
+      renderNotes(root);
+    };
+    const mode = m => {
+      body.hidden = m !== 'edit'; preview.hidden = m === 'edit';
+      box.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+      if (m === 'edit') return body.focus();
+      preview.innerHTML = page.body ? md(page.body) : '<p class="muted">Empty page. Click to write.</p>';
+      preview.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });  // never navigate away from the notes
+    };
+    box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => mode(b.dataset.mode));
+    preview.onclick = e => { if (!e.target.closest('a, input')) mode('edit'); };
+    mode(page.body ? 'preview' : 'edit');
+    box.querySelector('[data-ask]').onclick = () => notesAsk({pageId: page.id});
+    box.querySelector('[data-export]').onclick = async () => {
+      await notesFlush();  // so the file, and its updated time, match the saved page
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([noteMarkdown(page)], {type: 'text/markdown;charset=utf-8'}));
+      a.download = noteFileName(page);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href));  // once the download has started
+    };
+    box.querySelector('[data-delete]').onclick = async () => {
+      if (!await showConfirm(`Delete the page "${noteTitle(page)}"? This cannot be undone.`)) return;
+      if (notesPending?.page === page) { clearTimeout(notesTimer); notesPending = null; }
+      await notesSaving;
+      const r = await fetch('/api/notes/' + page.id, {method: 'DELETE', headers: notesHeaders()});
+      if (!r.ok) return showAlert(await errorOf(r));
+      notesAll = notesAll.filter(n => n !== page); notesPageId = null;
+      if (root.isConnected) renderNotes(root);
+    };
+  }
+  drawList();
+  drawPage();
+}
+$('#notes').onclick = showNotes;
+
+
 newChat();
 loadSkills();
 </script>

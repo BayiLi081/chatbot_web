@@ -1,6 +1,7 @@
 ---
 name: conflicting-findings
-description: Compare findings across the papers of a learning hub or project: where they agree, where they conflict, and what could explain the differences (data, setting, method, metric). Use for "do the papers agree", "conflicting results", "contradictions" or "consensus".
+description: Compare findings across the papers of a learning hub or project: where they agree, where they conflict, and what could explain the differences (data, setting, method, metric).
+triggers: In a project or hub chat - do the papers agree; conflicting or contradictory results; consensus; why do findings differ; 结果矛盾; 研究共识; 結論是否一致
 ---
 First call paper_overviews to read every paper in the collection. Use the evidence passages as well where they add detail.
 

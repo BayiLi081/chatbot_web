@@ -1,6 +1,7 @@
 ---
 name: paper-overview
 description: Runs automatically when a PDF is uploaded to a project. If it is an academic paper, extracts its title, publication date, keywords, contribution type, research design and article type tags, abstract, method, conclusions, and the limitations and future work its authors state into a fixed structured overview.
+triggers: automatic
 ---
 You are given the full text of an uploaded PDF. "## Page N" headings mark where each page starts.
 

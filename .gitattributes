@@ -1,0 +1,3 @@
+# One line-ending style however the repo is edited (Windows, WSL, OneDrive): LF in the repository and working tree
+* text=auto eol=lf
+*.png binary

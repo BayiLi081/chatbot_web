@@ -3,6 +3,7 @@ import io
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 import urllib.error
 from unittest import mock
@@ -11,6 +12,7 @@ os.environ["CHAT_DIR"] = tempfile.mkdtemp()
 os.environ["SKILLS_DIR"] = skills_dir = tempfile.mkdtemp()
 os.environ["BUNDLED_SKILLS_DIR"] = bundled_skills_dir = tempfile.mkdtemp()
 os.environ["PROJECT_DIR"] = tempfile.mkdtemp()
+os.environ["WRITING_DIR"] = tempfile.mkdtemp()
 import chat  # configures settings
 import django
 
@@ -53,15 +55,21 @@ with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     next(iter(r.streaming_content))
     r.close()
 
-# second turn carries history, without the display-only thinking; no skills -> no system prompt or tools
+# second turn carries history, without the display-only thinking; no skills -> only the options prompt, no tools
 assert sent[1]["messages"] == [
+    {"role": "system", "content": chat.OPTIONS_PROMPT},
     {"role": "user", "content": "what is\nthis?", "images": ["aW1n"]},
     {"role": "assistant", "content": "a cat"},
     {"role": "user", "content": "and now?"},
 ], sent[1]["messages"]
 assert sent[0]["think"] == chat.THINK and "tools" not in sent[0]
 
-assert c.get("/api/chats").json() == [{"id": cid, "title": "what is this?", "category": "misc", "summary": False, "project": None}]
+assert c.get("/api/chats").json() == [{"id": cid, "title": "what is this?", "category": "misc", "summary": False, "project": None,
+                                       "near_limit": False}]
+# the Compact button turns on near the context window, and compacting turns it off again
+big = [{"role": "user", "content": "x" * (chat.COMPACT_AT * 4 + 4)}]
+assert chat.context_tokens(big) > chat.COMPACT_AT
+assert chat.context_tokens([*big, {"role": "compact", "content": "short"}]) < chat.COMPACT_AT
 
 # chat titles name the discussion's topics: rewritten after every reply from all the user's questions
 titles = []
@@ -116,19 +124,19 @@ assert stored[-1]["role"] == "compact" and len(stored) > 2
 sent.clear()
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     post("and now?").getvalue()
-assert sent[-1]["messages"][0]["content"].startswith(chat.COMPACT_NOTE) and len(sent[-1]["messages"]) == 2, sent[-1]["messages"]
+assert sent[-1]["messages"][1]["content"].startswith(chat.COMPACT_NOTE) and len(sent[-1]["messages"]) == 3, sent[-1]["messages"]
 assert c.delete(f"/api/chats/{cid}").status_code == 200 and c.get("/api/chats").json() == []
 
 # --- skills
 (Path(skills_dir) / "demo").mkdir()
 (Path(skills_dir) / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: 'Demo: a test skill'\n---\nAlways answer in haiku.\n")
-assert c.get("/api/skills").json() == [{"name": "demo", "description": "Demo: a test skill", "bundled": False, "group": None}]
+assert c.get("/api/skills").json() == [{"name": "demo", "description": "Demo: a test skill", "triggers": "", "bundled": False, "group": None}]
 
 sent.clear()
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     out = post("describe a cat").getvalue()  # model calls load_skill itself
 assert b'{"skill": "demo"}' in out
-assert "- demo: Demo: a test skill" in sent[0]["messages"][0]["content"]
+assert "| demo | its description matches the request | Demo: a test skill |" in sent[0]["messages"][0]["content"]
 assert sent[0]["tools"][0]["function"]["parameters"]["properties"]["name"]["enum"] == ["demo"]
 assert [m["role"] for m in sent[1]["messages"]] == ["system", "user", "assistant", "tool"]
 assert sent[1]["messages"][-1] == {"role": "tool", "content": "Always answer in haiku.", "tool_name": "load_skill"}
@@ -157,7 +165,7 @@ with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     post("", images=["aW1n", "Ym9v"], files=[{"name": "notes.md", "text": "# GPS\nfeb"}]).getvalue()
     post("next", files=[{"name": "b.csv", "text": "x,y"}]).getvalue()
 # file text reaches the model inlined, but is stored apart from the typed text
-assert sent[0]["messages"][0]["content"] == '\n\n<file name="notes.md">\n# GPS\nfeb\n</file>', sent[0]
+assert sent[0]["messages"][-1]["content"] == '\n\n<file name="notes.md">\n# GPS\nfeb\n</file>', sent[0]
 assert c.get(f"/api/chats/{cid}").json()["messages"][0]["content"] == ""
 assert c.get("/api/chats").json()[0]["title"] == "notes.md"
 
@@ -256,8 +264,30 @@ def pdf(*pages):
     return doc.tobytes()
 
 
-def upload(pid, name, data):
-    return c.post(f"/api/projects/{pid}/docs", {"pdf": SimpleUploadedFile(name, data, content_type="application/pdf")})
+def wait_job(jid):
+    """A background job (chat.start_job) once it has ended."""
+    for _ in range(3000):
+        if chat.JOBS[jid]["status"] != "running":
+            return chat.JOBS[jid]
+        time.sleep(0.01)
+    raise AssertionError(f"job {jid} still running")
+
+
+class Finished:
+    """A response whose work ran in a background job, waited for: the job's result with 200, or its error with 500."""
+
+    def __init__(self, r):
+        self.status_code, self.body = r.status_code, r.json()
+        if r.status_code == 202:
+            job = wait_job((self.body.get("job") or self.body)["id"])
+            self.status_code, self.body = (200, job["result"]) if job["status"] == "done" else (500, {"error": job["error"]})
+
+    def json(self):
+        return self.body
+
+
+def upload(pid, name, data):  # processing runs in a job; mocks stay active while it is awaited here
+    return Finished(c.post(f"/api/projects/{pid}/docs", {"pdf": SimpleUploadedFile(name, data, content_type="application/pdf")}))
 
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -411,7 +441,7 @@ with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
     assert p.endswith("Question: How many GPS pings in Jakarta?"), p
     json_post(f"/api/chats/{qid}/send", {"text": "And street view?"}).getvalue()  # project comes from the saved chat
     hist = sent[-1]["messages"]
-    assert hist[0]["content"] == "How many GPS pings in Jakarta?"  # older question: no stale evidence
+    assert hist[1]["content"] == "How many GPS pings in Jakarta?"  # older question: no stale evidence
     assert "<evidence>" in hist[-1]["content"] and "streetview.pdf" in hist[-1]["content"]
     # ticked PDFs limit the evidence to them
     picked = json_post(f"/api/chats/{qid}/send", {"text": "Jakarta GPS?", "docs": [{"id": b["id"], "name": "gps.pdf"}]}).getvalue()
@@ -464,7 +494,7 @@ assert [e["search"] for e in searched] == ["Jakarta"] and searched[0]["evidence"
 assert "search_passages" in [t["function"]["name"] for t in sent[-2]["tools"]] and sent[-1]["messages"][-1]["role"] == "tool"
 question = c.get(f"/api/chats/{sq}").json()["messages"][0]
 assert question["evidence"][0]["dropped"] and sent[-1]["messages"][-1]["content"].startswith("Dropped [1].")
-grounded = sent[-1]["messages"][0]["content"]  # the next round's question no longer carries the dropped passage
+grounded = sent[-1]["messages"][1]["content"]  # the next round's question no longer carries the dropped passage
 assert question["evidence"][0]["text"] not in grounded and "\n[1] " not in grounded and "[2] " in grounded, grounded
 
 # knowledge graph: graphify reads our page-tagged text; project chats get a query_graph tool once it exists
@@ -527,7 +557,7 @@ files = [("a.txt", b"street view graph street"), ("b.md", b"# Street view\n\nstr
          ("c.html", b"<h1>Graph</h1><p>street view graph graph</p><script>alert(1)</script>"),
          ("d.pdf", pdf("street view imagery and graph models")), ("e.txt", b"gps pings jakarta gps pings")]
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):  # toy embeddings: e shares no topic words with a-d
-    ups = [c.post(f"/api/projects/{hub}/docs", {"pdf": SimpleUploadedFile(n, data)}).json() for n, data in files]
+    ups = [Finished(c.post(f"/api/projects/{hub}/docs", {"pdf": SimpleUploadedFile(n, data)})).json() for n, data in files]
     assert c.post(f"/api/projects/{hub}/docs", {"pdf": SimpleUploadedFile("x.docx", b"PK")}).status_code == 400
 assert (ups[0]["name"], ups[0]["original_name"]) == ("a.pdf", "a.txt") and "topic" not in ups[0]  # first paper: nothing to compare
 r = c.get(f"/api/projects/{hub}/docs/{ups[2]['id']}")
@@ -537,7 +567,7 @@ assert "verdict" not in ups[1]["topic"] and ups[1]["topic"]["closest"][0]["name"
 assert ups[3]["topic"]["verdict"] == "on topic" and ups[4]["topic"]["verdict"] == "off topic", (ups[3]["topic"], ups[4]["topic"])
 assert ups[4]["topic"]["fit"] < 0.2 < ups[3]["topic"]["fit"] and len(ups[4]["topic"]["closest"]) == 3
 with mock.patch("chat.embed", side_effect=OSError("tunnel down")):  # the upload still works, with a warning
-    late = c.post(f"/api/projects/{hub}/docs", {"pdf": SimpleUploadedFile("f.txt", b"street view")}).json()
+    late = Finished(c.post(f"/api/projects/{hub}/docs", {"pdf": SimpleUploadedFile("f.txt", b"street view")})).json()
 assert "topic" not in late and "No topic check" in late["warning"]
 assert c.delete(f"/api/projects/{hub}").status_code == 200
 
@@ -545,7 +575,7 @@ assert c.delete(f"/api/projects/{hub}").status_code == 200
 conv = json_post("/api/projects", {"name": "Plain"}).json()["id"]
 texts = ["street view graph", "street view view graph", "graph street view", "street street view graph", "gps pings jakarta pings"]
 with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
-    ids = [c.post(f"/api/projects/{conv}/docs", {"pdf": SimpleUploadedFile(f"p{i}.txt", t.encode())}).json()["id"]
+    ids = [Finished(c.post(f"/api/projects/{conv}/docs", {"pdf": SimpleUploadedFile(f"p{i}.txt", t.encode())})).json()["id"]
            for i, t in enumerate(texts)]
 patch_kind = lambda kind: c.patch(f"/api/projects/{conv}", {"kind": kind}, content_type="application/json")
 with mock.patch("chat.embed", side_effect=OSError("tunnel down")):
@@ -649,7 +679,7 @@ assert c.delete(f"/api/projects/{conv}").status_code == 200
 builtin = Path(bundled_skills_dir) / "example"
 builtin.mkdir()
 (builtin / "SKILL.md").write_text("---\nname: example\ndescription: Built-in example\n---\nExample instructions.")
-assert c.get("/api/skills").json() == [{"name": "example", "description": "Built-in example", "bundled": True, "group": None}]
+assert c.get("/api/skills").json() == [{"name": "example", "description": "Built-in example", "triggers": "", "bundled": True, "group": None}]
 assert c.delete("/api/skills/example").status_code == 409
 assert install("---\nname: example\ndescription: Personal override\n---\nMy instructions.").status_code == 409
 assert install("---\nname: example\ndescription: Personal override\n---\nMy instructions.", replace=True).status_code == 200
@@ -660,16 +690,163 @@ assert chat.load_skills()["example"]["body"] == "Example instructions."
 # skills can sit in a group folder, skills/<group>/<name>/; names and /commands stay flat
 (Path(bundled_skills_dir) / "writing" / "outline").mkdir(parents=True)
 (Path(bundled_skills_dir) / "writing" / "outline" / "SKILL.md").write_text("---\nname: outline\ndescription: Outline\n---\nOutline it.")
-assert {"name": "outline", "description": "Outline", "bundled": True, "group": "writing"} in c.get("/api/skills").json()
+assert {"name": "outline", "description": "Outline", "triggers": "", "bundled": True, "group": "writing"} in c.get("/api/skills").json()
 assert c.delete("/api/skills/outline").status_code == 409  # still built in
 assert install("---\nname: outline\ndescription: Mine\n---\nMy outline.", replace=True).status_code == 200
-assert chat.load_skills()["outline"] | {"dir": None} == {"description": "Mine", "body": "My outline.", "dir": None, "bundled": False,
-                                                       "group": "writing"}  # a personal override keeps its group
+assert chat.load_skills()["outline"] | {"dir": None} == {"description": "Mine", "triggers": "", "body": "My outline.", "dir": None,
+                                                       "bundled": False, "group": "writing"}  # a personal override keeps its group
 assert c.delete("/api/skills/outline").status_code == 200 and chat.load_skills()["outline"]["bundled"]
 shutil.rmtree(Path(bundled_skills_dir) / "writing")
-with mock.patch("chat.BUNDLED_SKILLS_DIR", chat.HERE / "skills"):  # the repository's own skills are all research skills
+with mock.patch("chat.BUNDLED_SKILLS_DIR", chat.HERE / "skills"):  # the repository's own skills: research and writing
     assert {n: s["group"] for n, s in chat.load_skills().items() if s["bundled"]} == dict.fromkeys(
-        ("conflicting-findings", "paper-overview", "paper-summary", "related-work-draft", "research-gaps"), "research")
+        ("conflicting-findings", "paper-overview", "paper-summary", "related-work-draft", "research-gaps"), "research"
+    ) | dict.fromkeys(("write-in-my-style", "writing-style-profile"), "writing")
+    assert (chat.HERE / "skills" / "CATALOG.md").read_text(encoding="utf-8") == chat.catalog_text(), \
+        "skills/CATALOG.md is out of date: run python chat.py catalog"
+
+# --- writing library: the user's own writing in, one style profile out; write-in-my-style gets the profile when loaded
+import zipfile
+from django.core.files.uploadedfile import SimpleUploadedFile as File
+
+shutil.copytree(chat.HERE / "skills" / "writing", Path(bundled_skills_dir) / "writing")  # the shipped writing skills
+docx = io.BytesIO()
+with zipfile.ZipFile(docx, "w") as z:
+    z.writestr("word/document.xml", "<w:document><w:body><w:p><w:r><w:t>We argue &amp; show.</w:t></w:r></w:p>"
+                                    "<w:p><w:t>Second para.</w:t></w:p></w:body></w:document>")
+assert chat.writing_text("thesis.docx", docx.getvalue()) == "We argue & show.\nSecond para.\n"
+profiled = []
+
+
+def profiler(instructions, text, schema=None):
+    assert instructions == chat.load_skills()["writing-style-profile"]["body"]
+    profiled.append(text)
+    return "## Overview\nTerse, hedged prose.\n"
+
+
+with mock.patch("chat.ask", profiler):
+    r = c.post("/api/writing", {"file": [File("essay.txt", b"I write short sentences. Mostly."), File("thesis.docx", docx.getvalue())]})
+    assert r.status_code == 202 and r.json()["job"]["status"] == "running" and len(r.json()["samples"]) == 2  # saved at once
+    lib = Finished(r).json()
+assert [(s["name"], s["words"]) for s in lib["samples"]] == [("essay.txt", 5), ("thesis.docx", 6)] and lib["style"] == "## Overview\nTerse, hedged prose."
+assert len(profiled) == 1 and '<sample name="essay.txt">\nI write short sentences.' in profiled[0] and "We argue & show." in profiled[0]
+assert c.post("/api/writing", {"file": File("x.exe", b"MZ")}).status_code == 400
+assert c.post("/api/writing", {"file": File("blank.txt", b"  ")}).status_code == 400
+assert c.post("/api/writing", {"file": File("broken.docx", b"not a zip")}).status_code == 400
+assert len(c.get("/api/writing").json()["samples"]) == 2  # failed uploads add nothing
+
+sent.clear()
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    post("/write-in-my-style draft my introduction").getvalue()
+loaded = sent[0]["messages"][-1]
+assert loaded["tool_name"] == "load_skill" and "<writing_style>\n## Overview\nTerse, hedged prose.\n</writing_style>" in loaded["content"]
+# the catalog in the system prompt: chat skills with their triggers; automatic skills are neither listed nor loadable
+catalog = sent[0]["messages"][0]["content"]
+assert "| write-in-my-style | Any drafting" in catalog and "writing-style-profile" not in catalog and "### writing" in catalog
+assert "writing-style-profile" not in sent[0]["tools"][0]["function"]["parameters"]["properties"]["name"]["enum"]
+sent.clear()
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):  # AI data boundary: a chat that never loads write-in-my-style
+    c.post("/api/chats/7c9e6679-7425-40de-944b-e07fc1f90ae8/send", {"text": "what is a cat?"}, content_type="application/json").getvalue()
+assert sent and not any("hedged prose" in json.dumps(p) or "short sentences" in json.dumps(p) for p in sent)
+assert profiled[0].count("<sample name=") == 2  # the profile prompt holds the samples and nothing else from DATA_DIR
+
+# model down: the sample still goes, the old profile stays, the job fails with the reason, and Retry runs it again
+with mock.patch("chat.ask", side_effect=OSError("down")):
+    r = c.delete(f"/api/writing/{lib['samples'][0]['id']}")
+    failed = wait_job(r.json()["job"]["id"])
+lib = c.get("/api/writing").json()
+assert failed["status"] == "failed" and failed["error"] == "down" and [s["name"] for s in lib["samples"]] == ["thesis.docx"]
+assert lib["style"] == "## Overview\nTerse, hedged prose."
+with mock.patch("chat.ask", profiler):
+    r = c.post(f"/api/jobs/{failed['id']}/retry")
+    assert r.status_code == 202 and Finished(r).json()["style"] and '<sample name="essay.txt">' not in profiled[-1]
+assert c.post(f"/api/jobs/{r.json()['id']}/retry").status_code == 409  # only failed or cancelled jobs run again
+
+# no lock while the model works: a slow profile job doesn't hold up adding a sample, and its stale profile is dropped;
+# cancelling takes effect after the running model call, which is then discarded
+release, started = threading.Event(), threading.Event()
+
+
+def slow(instructions, text, schema=None):
+    started.set()
+    release.wait(5)
+    return "## Overview\nStale."
+
+
+with mock.patch("chat.ask", slow):
+    first = c.post("/api/writing/style").json()["job"]
+    assert started.wait(5)
+    t0 = time.time()
+    r = c.post("/api/writing", {"file": File("note.md", b"Short note.")})
+    assert r.status_code == 202 and time.time() - t0 < 2  # not blocked by the running job
+    second = r.json()["job"]
+    assert c.delete(f"/api/jobs/{second['id']}").json()["cancelling"] is True
+    release.set()
+    assert wait_job(first["id"])["status"] == "done" and wait_job(second["id"])["status"] == "cancelled"
+assert "Stale" not in (c.get("/api/writing").json()["style"] or "")  # the first job saw the samples change: dropped
+assert c.get(f"/api/jobs/{first['id']}").json()["status"] == "done" and c.get(f"/api/jobs/{cid}").status_code == 404
+for s in c.get("/api/writing").json()["samples"]:
+    lib = Finished(c.delete(f"/api/writing/{s['id']}")).json()
+assert lib["samples"] == [] and lib["style"] is None and lib["style_updated"] is None  # no samples: no profile, no model call
+assert c.delete(f"/api/writing/{cid}").status_code == 404
+sent.clear()
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    post("/write-in-my-style draft my introduction").getvalue()
+assert chat.NO_STYLE in sent[0]["messages"][-1]["content"]
+shutil.rmtree(Path(bundled_skills_dir) / "writing")
+
+# --- request validation: a JSON body that isn't an object, or has the wrong shapes, is a 400 with a message, never a 500
+from django.test import override_settings
+
+vid = json_post("/api/projects", {"name": "Validation"}).json()["id"]
+for method, route in [("post", "/api/projects"), ("post", "/api/skills"), ("post", f"/api/chats/{cid}/send"),
+                      ("patch", f"/api/chats/{cid}"), ("post", f"/api/chats/{cid}/summary"), ("patch", f"/api/projects/{vid}")]:
+    for bad in ("[1, 2]", '"text"', "{", "\xff"):
+        r = getattr(c, method)(route, bad, content_type="application/json")
+        assert r.status_code == 400 and r.json()["error"] == "Send a JSON object.", (method, route, bad, r.status_code)
+for shape in ({"text": 5}, {"images": "aW1n"}, {"images": [1]}, {"files": [1]}, {"files": [{"name": "a"}]}, {"docs": [{"id": 1, "name": "x"}]}):
+    r = json_post(f"/api/chats/{cid}/send", shape)
+    assert r.status_code == 400 and "images as base64 strings" in r.json()["error"], shape
+assert json_post(f"/api/chats/{cid}/summary", {"category": "work", "chats": 5}).status_code == 400
+assert json_post(f"/api/chats/{cid}/summary", {"category": "work", "from": "yesterday"}).status_code == 400
+with override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=100):  # the JSON body limit answers in JSON too
+    r = json_post(f"/api/chats/{cid}/send", {"text": "x" * 200})
+assert r.status_code == 413 and "too large" in r.json()["error"]
+
+# upload limits: each file, the whole request (before it is read), and a .docx or .epub unpacked (zip bombs)
+with mock.patch("chat.MAX_FILE_BYTES", 1000):
+    r = upload(vid, "big.pdf", pdf("x" * 3000))
+    assert r.status_code == 413 and "larger than" in r.json()["error"], r.content
+    assert c.post("/api/writing", {"file": File("big.txt", b"x" * 1001)}).status_code == 413
+with mock.patch("chat.MAX_REQUEST_BYTES", 1000):
+    r = c.post("/api/writing", {"file": [File("a.txt", b"x" * 600), File("b.txt", b"y" * 600)]})
+    assert r.status_code == 413 and "at a time" in r.json()["error"]
+bomb = io.BytesIO()
+with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("word/document.xml", "<w:p>" + "a" * 50000 + "</w:p>")  # ~50 kB unpacked, a few hundred bytes packed
+with mock.patch("chat.MAX_UNZIPPED_BYTES", 10000):
+    r = c.post("/api/writing", {"file": File("bomb.docx", bomb.getvalue())})
+    assert r.status_code == 413 and "unpacks to more than" in r.json()["error"], r.content
+    assert upload(vid, "bomb.epub", bomb.getvalue()).status_code == 413
+assert c.post("/api/writing", {"file": File("fake.docx", b"not a zip")}).status_code == 400
+assert c.get("/api/writing").json()["samples"] == [] and c.get(f"/api/projects/{vid}").json()["docs"] == []  # nothing kept
+assert c.delete(f"/api/projects/{vid}").status_code == 200
+
+# --- context budget: input too big for the context window is condensed in stages (compact, weekly to-do briefing),
+# and every model call fits the window with room for the reply
+sizes = []
+
+
+def condense(instructions, text, schema=None):
+    sizes.append(len(instructions.encode()) + len(text.encode()))
+    return "short"
+
+
+with mock.patch("chat.CONTEXT_TOKENS", 3000), mock.patch("chat.ask", condense):
+    assert chat.fit_input("Final.", ["a", "b"], lambda xs, staged: " ".join(xs), "Part.", " ".join) == "a b" and not sizes
+    out = chat.fit_input("Final.", ["x" * 400] * 30, lambda xs, staged: f"{staged}:" + "\n".join(xs), "Part.", "\n".join)
+assert out == "True:" + "\n".join(["short"] * len(sizes)) and len(sizes) > 1, (out, sizes)
+assert all(n <= (3000 - chat.OUTPUT_RESERVE) * 3 for n in sizes), sizes
+assert chat.clip("研究ab", 4) == "研" and chat.clip("abc", 10) == "abc"  # never cuts a character in half
 
 # --- .env loading: comments, quotes, BOM and blanks handled; real environment variables win
 env = Path(tempfile.mkdtemp()) / ".env"

@@ -1,9 +1,71 @@
-# personal copies of the manual (private hostnames, paths)
+# Local secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+/.aws/
+/.ssh/
+/.codex/auth.json
+/.codex/auth.json.*
+.claude/settings.local.json
+
+# Personal manuals may contain private hostnames and paths
 MANUAL_*.md
+
+# Python environments, bytecode, packaging and tool caches
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-.env
-.env.*
-!.env.example
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
+/build/
+/dist/
+
+# PAI stores private data outside the repo by default. Protect common in-repo
+# overrides; custom DATA_DIR / *_DIR locations need their own ignore entries.
+/data/
+/ollama_web_data/
+/pai_data/
+/chats/
+/projects/
+/writing/
+/calendar.json
+/todos.json
+/daystreaks.json
+/notes.json
+/todo-weekly-summary.json
+/library.json
+# Bundled skills/ and skills/CATALOG.md are project source: do not ignore them.
+
+# Uploaded documents, local backups, generated graphs and runtime artifacts
+*.pdf
+*.tgz
+/backups/
+*_backup_*.tar
+*_backup_*.tar.gz
+*_backup_*.zip
+graphify-out/
+*.log
+*.tmp
+*.bak
+
+# Browser-test output (keep test scripts and fixtures versioned)
+/playwright-report/
+/test-results/
+
+# OS metadata and editor temporary files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~

@@ -1,6 +1,7 @@
 ---
 name: paper-summary
 description: Summarise an academic paper, abstract, or a screenshot of a paper page into a structured research note.
+triggers: One paper pasted, attached or shown as a screenshot - summarise or explain this paper; make a research note; what does this paper find; 总结这篇论文; 论文笔记; 這篇論文講什麼
 ---
 Write the summary as a research note with these sections, in this order:
 
