@@ -1159,8 +1159,13 @@ def project_upload(request, pid):
     return JsonResponse(job_json(start_job("project-upload", work)), status=202)
 
 
-def process_upload(job, pdir, filename, ext, data, pages, chunks, library_file=None):
-    """project_upload's slow steps, in a job. Nothing is saved until the last step, so cancelling leaves no trace."""
+def process_upload(job, pdir, filename, ext, data, pages, chunks, library_file=None, pdf=None):
+    """project_upload's slow steps, in a job. Nothing is saved until the last step, so cancelling leaves no trace.
+    pdf: a file already holding data (a Library PDF), linked instead of stored a second time."""
+    twin = indexed_twin(data)
+    if twin:  # this exact PDF was processed before: no embedding, naming or overview again
+        job_step(job, "Already indexed in another project: reusing it…")
+        return reuse_doc(job, pdir, *twin, **({"library_file": library_file} if library_file else {}))
     doc_id, vectors = str(uuid.uuid4()), None
     entry = {"id": doc_id, "name": filename, "pages": pages, "chunks": len(chunks), "embedded": False}
     if library_file:
@@ -1193,11 +1198,51 @@ def process_upload(job, pdir, filename, ext, data, pages, chunks, library_file=N
                     entry["overview"] = overview
             except (OSError, ValueError, KeyError) as e:
                 entry["warning"] = f"{entry.get('warning', '')} No paper overview: the chat model failed ({e}).".strip()
-    return finish_doc(job, pdir, entry, data, chunks, vectors)
+    return finish_doc(job, pdir, entry, data, chunks, vectors, {".pdf": pdf} if pdf and pdf.exists() else None)
 
 
-def finish_doc(job, pdir, entry, data, chunks, vectors):
-    """The last steps of adding a document, uploaded or copied: a learning hub's topic check, then saving its files."""
+def paper_warning(d):
+    """d's warning without the topic check's, which belongs to its hub (and is always the last one)."""
+    return re.sub(r"\s*No topic check:.*$", "", d.get("warning", ""), flags=re.S)
+
+
+def indexed_twin(data):
+    """(folder, entry) of a fully processed paper in any project with exactly these PDF bytes, else None.
+    One that failed to embed or get an overview is skipped, so processing again can fix it."""
+    for f in PROJECTS.glob("*/project.json"):
+        for d in json.loads(f.read_text(encoding="utf-8"))["docs"]:
+            stem = f.parent / d["id"]
+            if paper_warning(d) or not stem.with_suffix(".json").exists() or (d.get("embedded") and not stem.with_suffix(".npy").exists()):
+                continue
+            pdf = stem.with_suffix(".pdf")
+            if pdf.exists() and pdf.stat().st_size == len(data) and pdf.read_bytes() == data:  # size first: reads are rare
+                return f.parent, d
+    return None
+
+
+def reuse_doc(job, pdir, src, entry, **changes):
+    """Add src's processed paper to pdir by linking its PDF, passages and embeddings and copying its name and overview;
+    only a learning hub's topic check runs. A fresh id, so one paper added twice can't tangle the entries."""
+    stem = src / entry["id"]
+    copy = {k: v for k, v in entry.items() if k not in ("id", "topic", "warning")} | {"id": str(uuid.uuid4()), **changes}
+    if paper_warning(entry):
+        copy["warning"] = paper_warning(entry)
+    files = {s: stem.with_suffix(s) for s in (".pdf", ".json", ".npy") if stem.with_suffix(s).exists()}
+    return finish_doc(job, pdir, copy, None, json.loads(files[".json"].read_text(encoding="utf-8")), None, files)
+
+
+def link_or_copy(src, dst):
+    """Hard-link, so a paper in several projects and the Library is stored once; deleting one link leaves the others.
+    Safe because paper files are never rewritten in place. Copies where links don't work (another drive, FAT, exFAT)."""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def finish_doc(job, pdir, entry, data, chunks, vectors, files=None):
+    """The last steps of adding a document, uploaded or copied: a learning hub's topic check, then saving its files.
+    files: {".pdf"/".json"/".npy": existing file} to link instead of writing data, chunks or vectors."""
     project = json.loads((pdir / "project.json").read_text(encoding="utf-8"))
     if chunks and project.get("kind") == "hub":
         job_step(job, "Checking its topic against the hub…")
@@ -1216,10 +1261,15 @@ def finish_doc(job, pdir, entry, data, chunks, vectors):
             raise ValueError("The project filled up while this document was being processed.")
         if entry.get("library_file") and any(d.get("library_file") == entry["library_file"] for d in meta["docs"]):
             raise ValueError("This Library PDF was already added while this document was being processed.")
-        if vectors is not None:
-            np.save(pdir / f"{entry['id']}.npy", vectors)
-        (pdir / f"{entry['id']}.pdf").write_bytes(data)
-        (pdir / f"{entry['id']}.json").write_text(json.dumps(chunks), encoding="utf-8")
+        stem, files = pdir / entry["id"], files or {}
+        for suffix, src in files.items():
+            link_or_copy(src, stem.with_suffix(suffix))
+        if vectors is not None and ".npy" not in files:
+            np.save(stem.with_suffix(".npy"), vectors)
+        if ".pdf" not in files:
+            stem.with_suffix(".pdf").write_bytes(data)
+        if ".json" not in files:
+            stem.with_suffix(".json").write_text(json.dumps(chunks), encoding="utf-8")
         meta["docs"].append(entry)
         save(pdir / "project.json", meta)
     return entry
@@ -1253,7 +1303,7 @@ def project_copy(request, pid):
         def work(job):
             job_step(job, "Reading the selected Library PDF…")
             pages, chunks = extract_chunks(data)
-            return process_upload(job, pdir, filename, ".pdf", data, pages, chunks, library_file=fid)
+            return process_upload(job, pdir, filename, ".pdf", data, pages, chunks, library_file=fid, pdf=disk)
         return JsonResponse(job_json(start_job("library-import", work)), status=202)
     src = project_dir(body.get("project"))
     if not pdir or not src or src == pdir:
@@ -1266,16 +1316,7 @@ def project_copy(request, pid):
     if len(json.loads((pdir / "project.json").read_text(encoding="utf-8"))["docs"]) >= MAX_PROJECT_PDFS:
         raise ApiError(400, f"This project already has the maximum of {MAX_PROJECT_PDFS} PDFs. "
                             "Remove some, or start another project.")
-    doc = src / entry["id"]
-    data, chunks = doc.with_suffix(".pdf").read_bytes(), json.loads(doc.with_suffix(".json").read_text(encoding="utf-8"))
-    vectors = np.load(doc.with_suffix(".npy")) if doc.with_suffix(".npy").exists() else None
-    # a fresh id, so copying one paper twice can't tangle the entries; the old hub's topic check doesn't apply here
-    copy = {k: v for k, v in entry.items() if k != "topic"} | {"id": str(uuid.uuid4())}
-    if "warning" in copy:
-        copy["warning"] = re.sub(r"\s*No topic check:.*$", "", copy["warning"], flags=re.S)  # always the last warning
-        if not copy["warning"]:
-            del copy["warning"]
-    return JsonResponse(job_json(start_job("project-copy", lambda job: finish_doc(job, pdir, copy, data, chunks, vectors))), status=202)
+    return JsonResponse(job_json(start_job("project-copy", lambda job: reuse_doc(job, pdir, src, entry))), status=202)
 
 
 @require_http_methods(["GET", "DELETE"])

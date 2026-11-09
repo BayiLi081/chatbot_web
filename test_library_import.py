@@ -28,8 +28,8 @@ def wait(response):
         time.sleep(.01)
     raise AssertionError('Import job timed out')
 def hub(name,kind='hub'): return post('/api/projects',{'name':name,'kind':kind}).json()['id']
-def upload():
-    doc=chat.pymupdf.open();doc.new_page().insert_text((72,72),'ORIGINAL-PAPER-TEXT\nStreet view mobility methods and findings.')
+def upload(extra=''):  # extra text makes a different PDF; without it the bytes repeat
+    doc=chat.pymupdf.open();doc.new_page().insert_text((72,72),'ORIGINAL-PAPER-TEXT\nStreet view mobility methods and findings.'+extra)
     pdf=doc.tobytes();doc.close()
     response=c.post('/api/library/pdfs?metadata=0',{'file':SimpleUploadedFile('Original.pdf',pdf)})
     assert response.status_code==201,response.content
@@ -84,22 +84,31 @@ with mock.patch('chat.ask',ask),mock.patch('chat.embed',embed), \
     assert copied['status']=='done' and copied['result']['overview']==entry['overview']
     # Model/embedding outages preserve a searchable keyword-only copy and leave the original untouched.
     offline=hub('Offline','project')
+    fresh,_=upload(' Not indexed anywhere yet.')
     with mock.patch('chat.ask',side_effect=OSError('offline')),mock.patch('chat.embed',side_effect=OSError('offline')):
-        fallback=wait(post('/api/projects/'+offline+'/docs/copy',{'library_file':source['file']}))
+        fallback=wait(post('/api/projects/'+offline+'/docs/copy',{'library_file':fresh['file']}))
+        # an already indexed PDF needs no model: its passages, embeddings and overview are reused, stored once
+        reused=wait(post('/api/projects/'+offline+'/docs/copy',{'library_file':source['file']}))
+    assert reused['status']=='done' and reused['result']['embedded'] and 'warning' not in reused['result']
+    assert reused['result']['overview']==entry['overview'] and reused['result']['library_file']==source['file']
+    for suffix in ('.pdf','.json','.npy'):
+        assert os.path.samefile(chat.project_dir(offline)/(reused['result']['id']+suffix),dest/(entry['id']+suffix))
+    assert os.path.samefile(dest/(entry['id']+'.pdf'),chat.USER_DATA/'library_files'/source['file'])
     assert fallback['status']=='done' and not fallback['result']['embedded']
     assert 'Keyword search only' in fallback['result']['warning']
     # Limit checks happen both on submission and commit, preventing concurrent duplicate imports and cap overruns.
     with mock.patch('chat.MAX_PROJECT_PDFS',0):
         assert post('/api/projects/'+offline+'/docs/copy',{'library_file':other['file']}).status_code==400
     race=hub('Race','project')
+    racing,_=upload(' Race copy.')  # not indexed yet, so it is processed and reaches the model
     gate,entered=threading.Event(),threading.Event()
     def hold(prompt,text,schema=None):
         entered.set();assert gate.wait(5);return 'Race paper'
     with mock.patch('chat.ask',hold):
-        pending=post('/api/projects/'+race+'/docs/copy',{'library_file':source['file']})
+        pending=post('/api/projects/'+race+'/docs/copy',{'library_file':racing['file']})
         assert entered.wait(5)
         meta=json.loads((chat.project_dir(race)/'project.json').read_text())
-        meta['docs']=[{'id':'prior','name':'Prior.pdf','library_file':source['file']}]
+        meta['docs']=[{'id':'prior','name':'Prior.pdf','library_file':racing['file']}]
         chat.save(chat.project_dir(race)/'project.json',meta)
         gate.set();ended=wait(pending)
     assert ended['status']=='failed' and 'already added' in ended['error']

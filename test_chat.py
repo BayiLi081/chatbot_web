@@ -588,6 +588,22 @@ assert {(it["project"], it["doc"]) for it in c.get("/api/library").json() if it[
 assert json_post(f"/api/projects/{hub2}/docs/copy", {"project": hub2, "doc": first["id"]}).status_code == 400
 assert json_post(f"/api/projects/{hub2}/docs/copy", {"project": "nope", "doc": first["id"]}).status_code == 400
 assert json_post(f"/api/projects/{hub2}/docs/copy", {"project": hub, "doc": "../project"}).status_code == 404
+assert all(os.path.samefile(src / f"{ups[0]['id']}{s}", dst / f"{first['id']}{s}") for s in (".pdf", ".json", ".npy"))
+# uploading a PDF that is already indexed anywhere reuses that work: only the topic check embeds anything
+embeds = []
+real_embed = chat.embed
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen), mock.patch("chat.embed", lambda t: embeds.append(t) or real_embed(t)), \
+        mock.patch("chat.suggest_name", side_effect=AssertionError("renamed again")), \
+        mock.patch("chat.paper_overview", side_effect=AssertionError("overview again")):
+    again = upload(hub2, "copy-of-d.pdf", files[3][1]).json()
+assert again["name"] == ups[3]["name"] and again["topic"] and len(embeds) == 1 and len(embeds[0]) == 4  # 3 hub papers + it
+assert os.path.samefile(src / f"{ups[3]['id']}.pdf", dst / f"{again['id']}.pdf")
+# a copy whose embedding failed is no source: the PDF is processed again, so the outage is repaired
+broken = pdf("gps pings recorded once while the embedder was down")
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen), mock.patch("chat.embed", side_effect=OSError("down")):
+    assert not upload(hub, "broken.pdf", broken).json()["embedded"]
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    assert upload(hub2, "broken.pdf", broken).json()["embedded"]
 assert c.delete(f"/api/projects/{hub2}/docs/{first['id']}").status_code == 200 and (src / f"{ups[0]['id']}.pdf").exists()
 assert c.delete(f"/api/projects/{hub2}").status_code == 200
 assert c.delete(f"/api/projects/{hub}").status_code == 200
