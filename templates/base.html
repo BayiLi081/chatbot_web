@@ -1,0 +1,25 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Travel Itinerary{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'itinerary_app/css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'itinerary_app/css/pai-theme.css' %}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <main class="container">
+        {% if messages %}
+            <div class="message-list" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message message--{{ message.tags|default:'info' }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block content %}
+        {% endblock %}
+    </main>
+</body>
+</html>

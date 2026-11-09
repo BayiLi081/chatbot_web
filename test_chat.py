@@ -8,6 +8,7 @@ from pathlib import Path
 import urllib.error
 from unittest import mock
 
+os.environ["DATA_DIR"] = tempfile.mkdtemp()
 os.environ["CHAT_DIR"] = tempfile.mkdtemp()
 os.environ["SKILLS_DIR"] = skills_dir = tempfile.mkdtemp()
 os.environ["BUNDLED_SKILLS_DIR"] = bundled_skills_dir = tempfile.mkdtemp()
@@ -65,7 +66,7 @@ assert sent[1]["messages"] == [
 assert sent[0]["think"] == chat.THINK and "tools" not in sent[0]
 
 assert c.get("/api/chats").json() == [{"id": cid, "title": "what is this?", "category": "misc", "summary": False, "project": None,
-                                       "near_limit": False}]
+                                       "ephemeral": False, "near_limit": False}]
 # the Compact button turns on near the context window, and compacting turns it off again
 big = [{"role": "user", "content": "x" * (chat.COMPACT_AT * 4 + 4)}]
 assert chat.context_tokens(big) > chat.COMPACT_AT
@@ -569,6 +570,26 @@ assert ups[4]["topic"]["fit"] < 0.2 < ups[3]["topic"]["fit"] and len(ups[4]["top
 with mock.patch("chat.embed", side_effect=OSError("tunnel down")):  # the upload still works, with a warning
     late = Finished(c.post(f"/api/projects/{hub}/docs", {"pdf": SimpleUploadedFile("f.txt", b"street view")})).json()
 assert "topic" not in late and "No topic check" in late["warning"]
+# adding papers from the Library copies their processed files; only the new hub's topic check runs, no chat model call
+hub2 = json_post("/api/projects", {"name": "Review B", "kind": "hub"}).json()["id"]
+copy = lambda d, src=hub: Finished(json_post(f"/api/projects/{hub2}/docs/copy", {"project": src, "doc": d["id"]}))
+chats_before = len(sent)
+with mock.patch("chat.urllib.request.urlopen", fake_urlopen):
+    first, off, retried = copy(ups[0]).json(), copy(ups[4]).json(), copy(late).json()
+assert len(sent) == chats_before
+src, dst = chat.project_dir(hub), chat.project_dir(hub2)
+assert first["id"] != ups[0]["id"] and first["name"] == "a.pdf" and "topic" not in first  # first paper: nothing to compare
+for suffix in (".pdf", ".json", ".npy"):
+    assert (src / f"{ups[0]['id']}{suffix}").read_bytes() == (dst / f"{first['id']}{suffix}").read_bytes()
+assert off["topic"]["closest"][0]["name"] == "a.pdf" and off["topic"] != ups[4]["topic"]  # checked against Review B
+assert "No topic check" not in retried["warning"] and retried["topic"]  # the old hub's failed check doesn't follow
+assert retried["warning"].startswith("Keyword search only") and not (dst / f"{retried['id']}.npy").exists()
+assert {(it["project"], it["doc"]) for it in c.get("/api/library").json() if it["kind"] == "papers"} >= {(hub2, first["id"])}
+assert json_post(f"/api/projects/{hub2}/docs/copy", {"project": hub2, "doc": first["id"]}).status_code == 400
+assert json_post(f"/api/projects/{hub2}/docs/copy", {"project": "nope", "doc": first["id"]}).status_code == 400
+assert json_post(f"/api/projects/{hub2}/docs/copy", {"project": hub, "doc": "../project"}).status_code == 404
+assert c.delete(f"/api/projects/{hub2}/docs/{first['id']}").status_code == 200 and (src / f"{ups[0]['id']}.pdf").exists()
+assert c.delete(f"/api/projects/{hub2}").status_code == 200
 assert c.delete(f"/api/projects/{hub}").status_code == 200
 
 # converting a project into a hub checks every existing paper against all the others; nothing changes if that fails

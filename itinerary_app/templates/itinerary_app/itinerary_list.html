@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Places{% endblock %}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+{% endblock %}
+
+{% block content %}
+    <section class="content-band places-panel" aria-labelledby="places-title">
+        <h1 id="places-title">Places</h1>
+        <p class="meta">Save places you've visited and remember what made them special. Click the map to add a pin.</p>
+        <form class="places-search" role="search">
+            <label for="places-query">Find a location</label>
+            <div class="places-search-row">
+                <input id="places-query" type="search" placeholder="Search a city or place" required>
+                <button type="submit" class="button--secondary">Search map</button>
+            </div>
+            <p class="field-help">Searches are sent to OpenStreetMap Nominatim.</p>
+            <div class="places-results"></div>
+        </form>
+        <div id="places-map" aria-label="Map of saved places"></div>
+        <p class="places-status" role="status" aria-live="polite"></p>
+        <h2>Saved places</h2>
+        <button type="button" class="button--secondary places-add" disabled>Add place by coordinates</button>
+        <p class="places-empty meta" hidden>No places saved yet. Click the map to add your first pin.</p>
+        <ul class="places-list"></ul>
+    </section>
+
+    <dialog class="places-dialog">
+        <form class="places-form">
+            {% csrf_token %}
+            <h2>Add place</h2>
+            <label>Name <input type="text" name="name" maxlength="200" required></label>
+            <div class="places-coordinates">
+                <label>Latitude <input type="number" name="latitude" step="0.000001" min="-90" max="90" required></label>
+                <label>Longitude <input type="number" name="longitude" step="0.000001" min="-180" max="180" required></label>
+            </div>
+            <label>When did you visit? <input type="date" name="visited_on"></label>
+            <label>What did you do? <textarea name="activities" rows="3" maxlength="20000"></textarea></label>
+            <label>What did you think of it? <textarea name="impression" rows="3" maxlength="20000"></textarea></label>
+            <p class="places-form-error" role="alert"></p>
+            <div class="places-actions">
+                <button type="button" class="button--danger places-delete" hidden>Delete place</button>
+                <button type="button" class="button--secondary places-cancel">Cancel</button>
+                <button type="submit" class="places-save">Save place</button>
+            </div>
+        </form>
+    </dialog>
+
+    <section class="page-header">
+        <h2>My Travel Itineraries</h2>
+        <p>Build city stays, daily plans, places to visit, meals, and transport links in one trip workspace.</p>
+        <div class="page-actions">
+            <a class="button" href="{% url 'itinerary_app:itinerary_create' %}">Create New Itinerary</a>
+        </div>
+    </section>
+
+    {% if itineraries %}
+        <section class="itinerary-grid" aria-label="Saved itineraries">
+            {% for itinerary in itineraries %}
+                <article class="itinerary-card">
+                    <a class="itinerary-card__title" href="{% url 'itinerary_app:itinerary_detail' pk=itinerary.pk %}">{{ itinerary.name }}</a>
+                    <p class="meta">Created {{ itinerary.created_at|date:"M d, Y H:i" }}</p>
+                    <p class="meta">{{ itinerary.get_status_display }}</p>
+                </article>
+            {% endfor %}
+        </section>
+    {% else %}
+        <section class="empty-state">
+            <h2>No trips yet</h2>
+            <p>Create an itinerary, add the cities you will visit, then switch to task planning when the route is ready.</p>
+        </section>
+    {% endif %}
+    <script src="{% static 'itinerary_app/js/places.js' %}" defer></script>
+{% endblock %}

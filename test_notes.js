@@ -3,7 +3,7 @@
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const html=fs.readFileSync(__dirname+'/index.html','utf8');
 const helpers=html.slice(html.indexOf('// Notes: OneNote-style'),html.indexOf('const notesStatus'));
-const {notesInScope,notesExport,noteMarkdown,noteFileName}=vm.runInNewContext(helpers+';({notesInScope,notesExport,noteMarkdown,noteFileName})');
+const {notesInScope,notesExport,noteMarkdown,noteFileName,noteFileURL,noteFileCitation}=vm.runInNewContext(helpers+';({notesInScope,notesExport,noteMarkdown,noteFileName,noteFileURL,noteFileCitation})');
 
 const page=(key,project,section,createdAt)=>({id:'ID-'+key,title:'Title '+key,body:'BODY-'+key,project,section,createdAt,updatedAt:createdAt});
 const all=[page('m2','Thesis','Methods',3),page('r1','Thesis','Results',2),page('m1','Thesis','Methods',1),page('t0','Thesis','',4),
@@ -49,11 +49,15 @@ console.log('Notes Markdown export checks passed.');
     document: {querySelector: () => ({replaceChildren: () => { cleared++; }})},
     fetch: async (url, opts) => { requests.push({url, opts}); return {ok: true}; }};
   vm.createContext(ctx);
-  vm.runInContext("let notesAll = [{project:'Private', body:'SECRET'}, {project:'Open', body:'public'}];" + src + ";notesKeys={Private:'key'}; notesLocks={Private:1};", ctx);
+  vm.runInContext("let notesFiles = [{project:'Private',name:'secret.pdf'}, {project:'Open',name:'public.pdf'}]; let notesAll = [{project:'Private', body:'SECRET'}, {project:'Open', body:'public'}];" + src + ";notesKeys={Private:'key'}; notesLocks={Private:1};", ctx);
+  vm.runInContext('let previewClosed = 0; notesFilePreview = () => { previewClosed++; };', ctx);
   const pending = vm.runInContext('notesRelock()', ctx);
+  assert.equal(vm.runInContext('previewClosed', ctx), 1, 'relocking must close the PDF preview');
   assert.equal(vm.runInContext('Object.keys(notesKeys).length', ctx), 0);
   assert.equal(vm.runInContext("notesAll.some(n => n.body === 'SECRET')", ctx), false);
   assert.equal(vm.runInContext('notesAll.length', ctx), 1);
+  assert.equal(vm.runInContext('notesFiles.length', ctx), 1);
+  assert.equal(vm.runInContext('notesFiles[0].name', ctx), 'public.pdf');
   assert.equal(cleared, 1);
   assert.equal(requests.length, 0, 'save must finish before revocation');
   finishSave(); await pending;
@@ -63,3 +67,13 @@ console.log('Notes Markdown export checks passed.');
   assert.ok(html.includes("addEventListener('pagehide', () => { notesRelock(); })"));
   console.log('Notes credential clearing, content clearing and server revocation checks passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });
+
+// Citations survive saving/reopening, escape Markdown labels and project names, and contain no credentials.
+const file = {id:'12345678-1234-1234-1234-123456789abc', name:'Report [draft]*.pdf', project:'Lab (A) #2 / 中文'};
+const cite = noteFileCitation(file), fileURL = noteFileURL(file);
+assert.ok(cite.startsWith('[Report \\[draft\\]\\*.pdf]('));
+assert.equal(new URL(fileURL, 'http://localhost').searchParams.get('project'), file.project);
+assert.ok(!fileURL.includes('(') && !fileURL.includes(')'));
+assert.ok(!cite.includes('key'));
+assert.equal(cite, noteFileCitation(JSON.parse(JSON.stringify(file))));
+console.log('Notes stable file citation and Markdown escaping checks passed.');

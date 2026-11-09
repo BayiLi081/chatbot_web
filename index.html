@@ -85,6 +85,7 @@
   .icon-label > .icon { margin-right:.4em; }  /* inline, not flex, so long labels still end in an ellipsis */
   .stack { position:fixed; z-index:5; width:320px; max-width:calc(100vw - 16px);
     max-height:60vh; overflow-y:auto; padding:6px 8px 8px; border-radius:18px; animation:pop .14s ease-out; }
+  .stack-secondary { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
   .list { list-style:none; margin:0; padding:0; }
   .list li { display:flex; align-items:center; border-radius:12px; }
   .list li:not(.group, .active):hover { background:var(--hover); }
@@ -138,7 +139,9 @@
   main { flex:1; min-width:0; display:flex; flex-direction:column; }
   #log { flex:1; overflow-y:auto; }
   #log > :is(.lib, .calendar, .todo-app) { animation:rise .22s ease-out; }
-  #bar { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:12px 18px 4px; font-size:13px; color:var(--muted); }
+  #bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end; padding:12px 18px 4px; font-size:13px; color:var(--muted); }
+  #emailer-opts { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  #ename { font-size:13px; border-radius:999px; padding:4px 12px; width:12em; }
   #bar select { font-size:13px; border-radius:999px; padding:4px 30px 4px 12px; background-color:var(--surface); background-position:right 9px center;
     border-color:var(--edge); box-shadow:var(--shadow); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); }
   #proj { margin-right:auto; }
@@ -225,6 +228,65 @@
   .indent { margin:0 0 10px 26px; }
   .pick { max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:12px; padding:4px 12px; background:var(--field); }
   .pick:empty::before { content:'No chats in this category yet.'; color:var(--muted); font-size:14px; }
+  .lib-pick { width:640px; max-width:calc(100vw - 24px); max-height:92dvh; overflow-y:auto; }
+  .lib-pick .pick { max-height:35dvh; margin-bottom:14px; }
+  .lib-pick .pick strong { display:block; margin:10px 0 2px; font-size:13px; }
+  .lib-pick .pick label { display:block; margin:6px 0; font-size:14px; }
+  .lib-pick .pick input[type=checkbox] { width:auto; margin:0; }
+  .lib-pick .pick small { display:block; padding-left:22px; overflow-wrap:anywhere; }
+  .lib-pick select { width:100%; margin:6px 0 12px; }
+  .lib-pick .pick label:has(:disabled) { color:var(--muted); }
+
+  /* Zotero-style collection browser, item table and local details. */
+  .library-workspace { max-width:1600px; padding:24px; }
+  .library-heading, .library-filters, .library-bulk { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .library-heading { justify-content:space-between; margin-bottom:18px; }
+  .library-heading p { margin:6px 0 0; }
+  .library-heading [data-new] { flex-shrink:0; }
+  .library-filters input[type=search] { flex:1; min-width:180px; }
+  .library-filters label { display:flex; align-items:center; gap:6px; font-size:12px; }
+  .library-status { font-size:12px; min-height:20px; margin:12px 0; }
+  .library-layout { display:grid; grid-template-columns:200px minmax(260px,1fr) 280px; border-top:1px solid var(--line); }
+  .library-collections { padding:16px 12px 16px 0; border-right:1px solid var(--line); min-width:0; }
+  .library-center { min-width:0; padding:16px; }
+  .library-detail { min-width:0; padding:16px 0 16px 16px; border-left:1px solid var(--line); overflow-wrap:anywhere; }
+  .library-layout h2 { margin:0 0 12px; }
+  .library-collections h2 { margin:20px 0 8px; font-size:12px; text-transform:uppercase; color:var(--muted); }
+  .library-collections h2:first-child { margin-top:0; }
+  .library-collection-row { display:flex; align-items:center; }
+  .library-collection-row button { min-width:0; text-align:left; overflow-wrap:anywhere; padding:7px; }
+  .library-collection-row .library-scope { display:flex; justify-content:space-between; width:100%; padding:8px 10px; border:0; border-radius:8px; background:transparent; box-shadow:none; font-size:14px; }
+  .library-collection-row .library-scope[aria-current=true] { background:var(--selected); color:var(--fg); font-weight:600; box-shadow:inset 0 0 0 1px var(--edge); }
+  .library-scope-count { flex:none; margin-left:8px; color:var(--muted); font-size:12px; font-weight:400; }
+  .library-collection-actions { display:grid; gap:6px; margin:8px 0 0 8px; }
+  .library-collection-actions .ghost { width:100%; justify-content:flex-start; border-radius:10px; padding:6px 10px; font-size:12px; }
+  .library-tags button[aria-pressed=true] { background:var(--field); color:var(--fg); font-weight:700; outline:1px solid var(--border); }
+  .library-collection-row:hover { background:var(--field); border-radius:8px; }
+  .library-tags { display:flex; flex-wrap:wrap; gap:5px; }
+  .library-tags button { font-size:12px; padding:4px 8px; border:1px solid var(--line); border-radius:20px; }
+  .library-bulk { margin-bottom:12px; gap:6px; }
+  .library-bulk button, .library-bulk select, .library-bulk span { font-size:12px; max-width:100%; }
+  .library-table-wrap { overflow-x:auto; }
+  .library-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .library-table th { text-align:left; color:var(--muted); font-weight:500; white-space:nowrap; }
+  .library-table th, .library-table td { padding:10px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .library-table td { overflow-wrap:anywhere; }
+  .library-table td:nth-child(2) { min-width:130px; }
+  .library-table .link { text-align:left; font-size:13px; }
+  .library-table small { display:block; margin-top:5px; }
+  .library-table tr.active { background:var(--field); }
+  .library-detail form > label { display:block; font-size:12px; margin:12px 0; }
+  .library-detail input:not([type=checkbox]), .library-detail textarea { display:block; width:100%; margin-top:5px; }
+  .library-detail fieldset { border:1px solid var(--line); border-radius:10px; padding:10px; margin:12px 0; max-height:220px; overflow:auto; }
+  .library-detail fieldset label { display:block; font-size:12px; margin:6px 0; }
+  .library-detail input[type=checkbox] { margin-right:6px; }
+  .library-detail p, .library-collections p { font-size:12px; }
+  .library-preview { display:block; width:100%; max-height:220px; object-fit:contain; border-radius:10px; margin:12px 0; }
+  .library-open { display:inline-flex; margin:0 12px 10px 0; text-decoration:none; }
+  .travel-embed { display:flex; height:100%; min-height:0; }
+  .travel-embed iframe { width:100%; height:100%; min-height:600px; flex:1; border:0; border-radius:20px; background:var(--surface-strong); }
+  @media (max-width:1200px) { .library-layout { grid-template-columns:180px minmax(220px,1fr); } .library-detail { grid-column:1/-1; border-left:0; border-top:1px solid var(--line); padding:16px 0; } }
+  @media (max-width:700px) { .library-workspace { padding:16px 12px; } .library-layout { grid-template-columns:minmax(0,1fr); } .library-collections { border-right:0; border-bottom:1px solid var(--line); max-height:260px; overflow:auto; } .library-center { padding:16px 0; } }
 
   /* dialogs: .modal for alert/confirm/prompt, .event-editor for the calendar and to-do forms, .handoff-dialog for another AI */
   :is(.modal, .event-editor, .handoff-dialog) { color:var(--fg); border-radius:24px; animation:pop .18s ease-out; }
@@ -323,6 +385,11 @@
   .todo-row > input[type=checkbox]:checked { background-color:var(--accent); background-image:var(--check); border-color:var(--accent); }
   .todo-row > input[type=checkbox]:disabled { opacity:.5; cursor:default; }
   .todo-body { flex:1; min-width:0; }
+  .todo-checklist-preview { list-style:none; display:grid; gap:5px; margin:8px 0 0; padding:0 0 0 2px; }
+  .todo-checklist-preview li { display:flex; align-items:flex-start; gap:8px; min-width:0; color:var(--muted); font-size:13px; line-height:1.45; }
+  .todo-checklist-preview input { flex:none; width:15px; height:15px; margin:2px 0 0; accent-color:var(--accent); }
+  .todo-checklist-preview span { overflow-wrap:anywhere; }
+  .todo-checklist-preview li.done span { text-decoration:line-through; }
   .todo-notes { margin:6px 0 0; color:var(--fg); }
   .todo-notes > summary { font-size:12px; color:var(--muted); }
   .todo-notes .md { margin-top:6px; padding:10px 14px; border-radius:12px; background:var(--field); border:1px solid var(--line); line-height:1.6; overflow-wrap:anywhere; }
@@ -396,6 +463,16 @@
   .notes-mode [aria-pressed=true] { color:var(--fg); background:var(--selected); }
   .notes-body { width:100%; min-height:50vh; field-sizing:content; padding:14px 16px; font-size:15px; line-height:1.7; }
   .notes-preview { flex:1; font-size:15px; line-height:1.7; cursor:text; overflow-wrap:anywhere; }
+  dialog.notes-file-preview { width:min(1100px, 94vw); max-width:94vw; height:90dvh; max-height:90dvh; padding:16px; box-sizing:border-box; }
+  .notes-file-preview[open] { display:flex; flex-direction:column; gap:10px; }
+  .notes-file-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .notes-file-heading strong { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .notes-file-preview iframe { flex:1; min-height:0; width:100%; border:0; background:white; }
+  .notes-file-preview [role=status] { font-size:12px; margin:0; }
+  .notes-files { border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:13px; }
+  .notes-files summary { cursor:pointer; font-weight:600; }
+  .notes-file { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:5px 0; }
+  .notes-file > span { flex:1; min-width:120px; overflow-wrap:anywhere; }
   .notes-blank { margin:auto; text-align:center; color:var(--muted); }
   .notes-blank .icon { width:40px; height:40px; opacity:.6; }
   @media(max-width:1100px) {  /* stacked: tree, pages, then the page; the whole view scrolls instead of each pane */
@@ -437,9 +514,10 @@
     <button class="nav-btn" type="button" aria-controls="stack-skills" aria-expanded="false" title="Skills"><img class="icon" src="/icons/puzzle.svg" alt=""><span>Skills</span></button>
     <button id="calendar" class="nav-btn" type="button" title="Calendar"><img class="icon" src="/icons/calendar.svg" alt=""><span>Calendar</span></button>
     <button id="todo" class="nav-btn" type="button" title="To-do"><img class="icon" src="/icons/todo.svg" alt=""><span>To-do</span></button>
+    <button id="travel" class="nav-btn" type="button" title="Places"><img class="icon" src="/icons/compass.svg" alt=""><span>Places</span></button>
     <button id="notes" class="nav-btn" type="button" title="Notes: pages organised by project and section, like OneNote"><img class="icon" src="/icons/notebook.svg" alt=""><span>Notes</span></button>
-    <button id="lib" class="nav-btn" type="button" title="Library of attached images and files"><img class="icon" src="/icons/library.svg" alt=""><span>Library</span></button>
     <button id="writing" class="nav-btn" type="button" title="Writing library: your own writing, so the AI can write in your style"><img class="icon" src="/icons/pen.svg" alt=""><span>Writing library</span></button>
+    <button id="emailer" class="nav-btn" type="button" title="Emailer: what an email sent to you means for you, or draft one. Deleted when you leave unless Saved mode is on"><img class="icon" src="/icons/mail.svg" alt=""><span>Emailer</span></button>
   </nav>
   <ul id="chats" class="list" aria-label="Chats by category" data-empty="No chats yet."></ul>
 </aside>
@@ -456,6 +534,9 @@
     <button id="newhub" class="mini" type="button" title="Collect the papers of a literature review; each new paper gets a topic check"><img class="icon" src="/icons/plus.svg" alt=""> New</button>
   </div>
   <ul id="hubs" class="list" data-empty="No learning hubs yet."></ul>
+  <nav class="stack-secondary" aria-label="Learning hub tools">
+    <button id="lib" class="nav-btn" type="button" title="Library of attached images and files"><img class="icon" src="/icons/library.svg" alt=""><span>Library</span></button>
+  </nav>
 </section>
 <section id="stack-skills" class="stack" aria-labelledby="skills-h" hidden>
   <div class="side-row">
@@ -468,6 +549,11 @@
 <main>
   <div id="bar">
     <span id="proj"></span>
+    <span id="emailer-opts" hidden>
+      <label>Your name <input id="ename" type="text" maxlength="200" autocomplete="name" placeholder="as emails address you"
+             title="Emailer uses it to tell which parts of an email concern you, and to sign drafts. Separate variants with commas."></label>
+      <label title="Off: this chat is deleted as soon as you leave it. On: it is kept in the sidebar like any chat."><input id="esave" type="checkbox"> Saved mode</label>
+    </span>
     <label for="cat">Category</label>
     <select id="cat">
       <option value="work">Work</option>
@@ -499,7 +585,18 @@
 const $ = s => document.querySelector(s);
 const log = $('#log'), input = $('#input'), sendBtn = $('#send');
 const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1];
-let chatId = null, images = [], textFiles = [], controller = null, chatList = [], projects = [], currentProject = null;
+let chatId = null, images = [], textFiles = [], controller = null, chatList = [], projects = [], currentProject = null, currentWritingStyle = false;
+let currentEmailer = false, emailerSaved = false;  // an Emailer chat, and whether Saved mode keeps it after the user leaves
+const emailerName = () => { try { return localStorage.getItem('emailerName') ?? ''; } catch { return ''; } };  // per browser
+// leaving an unsaved Emailer chat (another view, a reload, a closed tab) deletes it; every view switch calls this
+function leaveEmailer() {
+  if (currentEmailer && !emailerSaved && chatId) {
+    fetch(`/api/chats/${chatId}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}, keepalive: true}).catch(() => {});
+    chatId = null;
+  }
+  currentEmailer = false;
+}
+addEventListener('pagehide', leaveEmailer);
 const CATS = {work: 'Work', research: 'Research', life: 'Life', misc: 'Miscellaneous'};
 const JSON_HEADERS = {'Content-Type': 'application/json', 'X-CSRFToken': csrf};
 
@@ -569,7 +666,7 @@ async function loadList() {
   $('#projects').replaceChildren(...items(projects.filter(p => p.kind !== 'hub')));
   $('#hubs').replaceChildren(...items(projects.filter(p => p.kind === 'hub')));
   $('#chats').replaceChildren(...Object.entries(CATS).flatMap(([cat, label]) => {
-    const chats = chatList.filter(c => c.category === cat && !projectName(c.project));
+    const chats = chatList.filter(c => c.category === cat && !projectName(c.project) && !c.ephemeral);
     if (!chats.length) return [];
     const head = document.createElement('li');
     head.className = 'group';
@@ -657,6 +754,7 @@ async function installSkill(text, replace = false) {
 // every view switch cancels the previous one's loading, so a slow response can't paint over the view the user went to next
 let navController = new AbortController();
 function navigate() {
+  leaveEmailer();
   if (document.querySelector('.notes-app')) notesRelock();
   navController.abort();
   navController = new AbortController();
@@ -699,11 +797,16 @@ async function retryJob(job) {  // the same work again, as a new job
 }
 
 function setView(chat, nav = '') {  // chat view shows the category bar and composer; library/summary/project views hide them
+  nav ||= chat && currentEmailer ? 'emailer' : '';
   $('#form').hidden = $('#bar').hidden = !chat;
-  // nav: id of the sidebar button whose view is now open (lib, calendar, todo), marked as the current page
-  document.querySelectorAll('#nav .nav-btn').forEach(b => b.id && b.id === nav ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('#emailer-opts').hidden = !(chat && currentEmailer);
+  $('#esave').checked = emailerSaved;
+  // Mark the current view and its Learning hubs parent when Library is open.
+  document.querySelectorAll('#nav .nav-btn, #stack-hubs .nav-btn').forEach(b =>
+    (b.id && b.id === nav) || (nav === 'lib' && b.getAttribute('aria-controls') === 'stack-hubs')
+      ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('main').classList.remove('welcome');
-  $('#proj').textContent = currentProject ? projectLabel(currentProject) : '';
+  $('#proj').textContent = currentProject ? projectLabel(currentProject) : !chat ? '' : currentWritingStyle ? 'Writing in your style' : currentEmailer ? 'Emailer' : '';
   $('#docpick').hidden = true;
   $('#docpick .pick').replaceChildren();
   renderThumbs();
@@ -731,6 +834,57 @@ async function renderDocPicker(pid) {  // ticking PDFs limits this chat's questi
 const pickedBoxes = () => [...document.querySelectorAll('#docpick input:checked')];
 const pickedDocs = () => pickedBoxes().map(b => ({id: b.value, name: b.parentNode.textContent}));
 
+// Choose Library PDFs or processed papers. Collection names and details are used only by this local picker.
+async function pickLibraryPapers(pid, here, imported = new Set()) {
+  const signal = navController.signal;
+  let data;
+  try { data = await loadView('/api/library?organize=1', signal); }
+  catch (e) { showAlert(e.message); return []; }
+  if (signal.aborted) return [];
+  const papers = libraryImportCandidates(data, pid);
+  if (!papers.length) { showAlert('No Library PDFs or papers from other projects are available. Use Library → Add PDF first.'); return []; }
+  const d = document.createElement('dialog');
+  d.className = 'modal lib-pick'; d.setAttribute('aria-label', 'Add papers from the Library');
+  d.innerHTML = `<form method="dialog"><h2>Add papers from the Library</h2>
+    <p class="muted">Choose Library PDFs or papers from other projects and hubs. New Library PDFs are processed with AI for search, overviews and hub topic checks. Processed papers reuse their existing content. Originals stay in Library; collections and item details are never sent to AI.</p>
+    <label>Collection<select data-collection><option value="all">All Library PDFs and papers</option><option value="unfiled">Unfiled items</option></select></label>
+    <input type="search" data-search aria-label="Search Library papers" placeholder="Search title, author or file name…">
+    <div class="pick"></div><p class="muted" data-count role="status"></p><div class="actions"><button type="button" class="ghost">Cancel</button><button class="primary" value="ok" disabled>Add</button></div></form>`;
+  const selected = new Set(), collection = d.querySelector('[data-collection]'), search = d.querySelector('[data-search]');
+  for (const c of data.collections) collection.add(new Option(libraryCollectionPath(data.collections, c.id), c.id));
+  const already = it => it.kind === 'pdfs' ? imported.has(it.file) : here.has(it.name);
+  const draw = () => {
+    const list = d.querySelector('.pick'); list.replaceChildren();
+    const visible = libraryImportCandidates(data, pid, collection.value, search.value);
+    for (const it of visible) {
+      const label = document.createElement('label'), input = document.createElement('input');
+      input.type = 'checkbox'; input.checked = selected.has(it.id); input.disabled = already(it);
+      input.onchange = () => { input.checked ? selected.add(it.id) : selected.delete(it.id); count(); };
+      label.append(input, ' ' + libraryName(it) + (already(it) ? ' (already here)' : ` · ${it.pages} pages`));
+      const source = document.createElement('small'); source.className = 'muted';
+      source.textContent = it.kind === 'pdfs' ? `Library PDF · ${it.name}` : `${it.title} · ${it.name}`;
+      label.append(source); list.append(label);
+    }
+    if (!visible.length) list.textContent = 'No PDFs match this collection or search.';
+    count();
+  };
+  const count = () => {
+    d.querySelector('[data-count]').textContent = `${selected.size} selected. Collections include their subcollections.`;
+    d.querySelector('[value=ok]').disabled = !selected.size;
+  };
+  collection.onchange = search.oninput = draw;
+  const close = () => d.close();
+  d.querySelector('.ghost').onclick = close;
+  d.onclick = e => { if (e.target === d) close(); };
+  document.body.append(d); draw(); d.showModal();
+  signal.addEventListener('abort', close, {once:true});
+  return new Promise(resolve => d.onclose = () => {
+    const ticked = papers.filter(it => selected.has(it.id) && !already(it));
+    signal.removeEventListener('abort', close); d.remove();
+    resolve(!signal.aborted && d.returnValue === 'ok' ? ticked : []);
+  });
+}
+
 async function showProject(pid) {
   const signal = navigate();
   chatId = null;
@@ -754,6 +908,7 @@ async function showProject(pid) {
     <p class="actions">
       <button type="button" class="primary" data-act="chat">New chat in ${noun}</button>
       <button type="button" class="mini" data-act="upload" title="PDF, TXT, Markdown, HTML or EPUB"><img class="icon" src="/icons/upload.svg" alt=""> Upload papers</button>
+      <button type="button" class="mini" data-act="fromlib" title="Add PDFs from Library collections or reuse papers in another project or learning hub"><img class="icon" src="/icons/library.svg" alt=""> Add from Library</button>
       <button type="button" class="mini" data-act="export" hidden><img class="icon" src="/icons/download.svg" alt=""> Export paper overviews (JSON)</button>
       <button type="button" class="mini" data-act="rewrite" hidden title="Overviews written before they included paper-type tags and the limitations and future work the authors state"></button>
       ${hub ? '' : '<button type="button" class="mini" data-act="convert"><img class="icon" src="/icons/book.svg" alt=""> Convert to learning hub</button>'}
@@ -858,6 +1013,13 @@ async function showProject(pid) {
   uploadBtn.disabled = p.docs.length >= p.max_docs;
   uploadBtn.title = uploadBtn.disabled ? `A project holds at most ${p.max_docs} PDFs` : '';
   uploadBtn.onclick = () => picker.click();
+  const libBtn = view.querySelector('[data-act=fromlib]');
+  [libBtn.disabled, libBtn.title] = [uploadBtn.disabled, uploadBtn.title || libBtn.title];
+  libBtn.onclick = async () => {
+    const picked = await pickLibraryPapers(pid, new Set(p.docs.map(d => d.name)), new Set(p.docs.map(d => d.library_file).filter(Boolean)));
+    if (picked.length) addPapers(picked, it => it.name, 'Adding from the Library…', it => fetch(`/api/projects/${pid}/docs/copy`,
+      {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(it.kind === 'pdfs' ? {library_file: it.file} : {project: it.project, doc: it.doc})}));
+  };
   const exportBtn = view.querySelector('[data-act=export]');
   exportBtn.hidden = !p.docs.some(d => d.overview);
   exportBtn.onclick = () => { location.href = `/api/projects/${pid}/overviews`; };  // a download: the page stays
@@ -878,26 +1040,22 @@ async function showProject(pid) {
     if (failed.length) showAlert('Some overviews were not rewritten:\n\n' + failed.join('\n'));
     if (view.isConnected) showProject(pid);
   };
-  picker.onchange = async () => {
-    const files = [...picker.files], failed = [], offTopic = [];
-    if (files.length > p.max_docs - p.docs.length) {
-      showAlert(`This project has room for ${p.max_docs - p.docs.length} more PDFs (the maximum is ${p.max_docs}). Pick fewer files.`);
-      picker.value = '';
-      return;
-    }
+  // uploaded files and Library papers alike: start(x) sends one and answers with its job, name(x) labels it
+  const addPapers = async (items, name, doing, start) => {
+    const failed = [], offTopic = [];
+    if (items.length > p.max_docs - p.docs.length)
+      return showAlert(`This project has room for ${p.max_docs - p.docs.length} more PDFs (the maximum is ${p.max_docs}). Pick fewer files.`);
     const unfinished = [];  // processing failed after upload: these can run again without uploading again
     const process = async (job, label) => {  // follows one upload's background processing
       const end = await followJob(job, status, label);
       if (end.status === 'done' && end.result.topic?.verdict === 'off topic') offTopic.push(end.result);
       if (end.status === 'failed') unfinished.push([label, end]);
     };
-    for (const [i, f] of files.entries()) {  // one at a time, so progress is visible and one bad file doesn't stop the rest
-      const label = `${i + 1} of ${files.length}, ${f.name}: `;
-      status.textContent = label + 'Uploading and extracting the text…';
-      const form = new FormData();
-      form.append('pdf', f);
-      const r = await fetch(`/api/projects/${pid}/docs`, {method: 'POST', headers: {'X-CSRFToken': csrf}, body: form});
-      if (!r.ok) failed.push(`${f.name}: ${await errorOf(r)}`);
+    for (const [i, x] of items.entries()) {  // one at a time, so progress is visible and one bad file doesn't stop the rest
+      const label = `${i + 1} of ${items.length}, ${name(x)}: `;
+      status.textContent = label + doing;
+      const r = await start(x);
+      if (!r.ok) failed.push(`${name(x)}: ${await errorOf(r)}`);
       else await process(await r.json(), label);
     }
     status.textContent = '';
@@ -907,6 +1065,15 @@ async function showProject(pid) {
       for (const [label, job] of unfinished.splice(0)) await process(await retryJob(job).catch(e => ({status: 'failed', error: e.message})), label);
     await offerRemoval(pid, offTopic);
     if (view.isConnected) showProject(pid);
+  };
+  picker.onchange = () => {
+    const files = [...picker.files];
+    picker.value = '';
+    addPapers(files, f => f.name, 'Uploading and extracting the text…', f => {
+      const form = new FormData();
+      form.append('pdf', f);
+      return fetch(`/api/projects/${pid}/docs`, {method: 'POST', headers: {'X-CSRFToken': csrf}, body: form});
+    });
   };
   const convert = view.querySelector('[data-act=convert]');
   if (convert) convert.onclick = async () => {
@@ -1034,6 +1201,10 @@ async function openChat(id) {
   controller?.abort();
   chatId = id;
   currentProject = projectName(chat.project) ? chat.project : null;
+  currentWritingStyle = chat.writingStyle === true;
+  currentEmailer = chat.emailer === true;
+  emailerSaved = !chat.ephemeral;
+  if (currentEmailer) $('#ename').value = chat.emailerName || emailerName();
   setView(true);
   $('#cat').value = chat.category ?? 'misc';
   log.replaceChildren();
@@ -1065,15 +1236,21 @@ async function openChat(id) {
   loadList();
 }
 
-function newChat(project = null) {
+function newChat(project = null, writingStyle = false, emailer = false) {
   navigate();
   controller?.abort();
   chatId = null;
   currentProject = project;
+  currentWritingStyle = writingStyle;
+  currentEmailer = emailer;
+  emailerSaved = false;
+  if (emailer) $('#ename').value = emailerName();
   setView(true);  // keeps the current category, so "New chat" from a Work chat starts another Work chat
   $('main').classList.add('welcome');
   log.innerHTML = '<div class="empty"></div>';
-  log.firstChild.textContent = project ? `Ask about the papers in ${projectLabel(project)}. Use the PDF picker below to limit your search.` : 'What can I help with?';
+  log.firstChild.textContent = project ? `Ask about the papers in ${projectLabel(project)}. Use the PDF picker below to limit your search.` : writingStyle ? 'What would you like to write? Every reply in this chat will follow your saved writing style.'
+    : emailer ? 'Paste an email sent to you, or describe the email you need to write. Unless Saved mode is on, this chat is deleted when you leave it.'
+    : 'What can I help with?';
   loadList();
   input.focus();
 }
@@ -1131,94 +1308,364 @@ async function generateSummary(cat, f) {
   await streamReply(`/api/chats/${chatId}/summary`, body);
 }
 
-async function showLibrary() {
-  const signal = navigate();
-  chatId = null;
-  currentProject = null;
-  setView(false, 'lib');
-  loadList();
-  const items = await loadView('/api/library', signal);
-  if (signal.aborted) return;
-  const imgs = items.filter(it => it.kind === 'images'), docs = items.filter(it => it.kind === 'files'),
-    papers = items.filter(it => it.kind === 'papers');
-  const lib = document.createElement('div');
-  lib.className = 'lib';
-  lib.innerHTML = `<h1>Library</h1><h2>Images (${imgs.length})</h2><div class="grid"></div>` +
-    `<h2>Text files (${docs.length})</h2><ul class="docs"></ul>` +
-    `<h2>Project papers (${papers.length})</h2><ul class="docs papers"></ul>`;
-  for (const it of imgs) {
-    const a = document.createElement('a');
-    a.href = libUrl(it);
-    a.target = '_blank';
-    const img = new Image();
-    img.loading = 'lazy';
-    img.src = a.href;
-    img.alt = `Image from "${it.title}"`;
-    a.append(img);
-    const fig = document.createElement('figure'), cap = document.createElement('figcaption');
-    cap.append(...libControls(it, 'this image'));
-    fig.append(a, cap);
-    lib.querySelector('.grid').append(fig);
+// Library organization is local metadata, independent of chat and project AI context.
+const libraryUI = {scope: 'all', query: '', kind: '', tags: [], sort: 'name', recursive: false};
+const libraryName = it => it.metadata?.label || it.name || 'Untitled';
+const libraryFileUrl = it => it.kind === 'pdfs' ? `/api/library/pdfs/${it.file}` : it.kind === 'papers' ? `/api/projects/${it.project}/docs/${it.doc}` : libUrl(it);
+function libraryImportCandidates(data, pid, scope = 'all', query = '') {
+  const collections = libraryDescendants(data.collections, scope), q = query.trim().toLocaleLowerCase();
+  return data.items.filter(it => (it.kind === 'pdfs' || (it.kind === 'papers' && it.project !== pid))
+    && (scope === 'all' || (scope === 'unfiled' ? !it.metadata.collections.length : it.metadata.collections.some(id => collections.has(id))))
+    && (!q || [libraryName(it), it.name, it.title, it.metadata.author, it.metadata.year].join(' ').toLocaleLowerCase().includes(q)))
+    .sort((a,b) => libraryName(a).localeCompare(libraryName(b)) || a.id.localeCompare(b.id));
+}
+function libraryDescendants(collections, id) {
+  const ids = new Set([id]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const c of collections) if (ids.has(c.parent) && !ids.has(c.id)) { ids.add(c.id); changed = true; }
   }
-  for (const it of docs) {
-    const a = document.createElement('a');
-    a.href = libUrl(it);
-    a.target = '_blank';
-    setIconLabel(a, 'file', it.name);
-    const size = document.createElement('span');
-    size.textContent = it.size < 1024 ? `${it.size} B` : `${(it.size / 1024).toFixed(1)} KB`;
-    const li = document.createElement('li');
-    li.append(a, size, ...libControls(it, it.name));
-    lib.querySelector('.docs').append(li);
+  return ids;
+}
+function libraryCollectionPath(collections, id) {
+  const parts = [], seen = new Set();
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const c = collections.find(c => c.id === id);
+    if (!c) break;
+    parts.unshift(c.name); id = c.parent;
   }
-  for (const it of papers) {
-    const a = document.createElement('a');
-    a.href = `/api/projects/${it.project}/docs/${it.doc}`;
-    a.target = '_blank';
-    setIconLabel(a, 'file', it.name);
-    const pages = document.createElement('span');
-    pages.textContent = `${it.pages} pages`;
-    const open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'link';
-    open.textContent = it.title;
-    open.title = it.hub ? 'Open learning hub' : 'Open project';
-    open.onclick = () => showProject(it.project);
-    const li = document.createElement('li');
-    li.append(a, pages, open);
-    lib.querySelector('.papers').append(li);
-  }
-  log.replaceChildren(lib);
+  return parts.join(' / ');
+}
+function libraryFilter(data, state) {
+  const scopes = state.recursive ? libraryDescendants(data.collections, state.scope) : new Set([state.scope]);
+  const query = state.query.toLocaleLowerCase().trim();
+  const rows = data.items.filter(it => {
+    const m = it.metadata;
+    return (state.scope === 'all' || (state.scope === 'unfiled' ? !m.collections.length : state.scope === 'starred' ? m.starred : m.collections.some(c => scopes.has(c)))) &&
+      (!state.kind || it.kind === state.kind) && state.tags.every(t => m.tags.includes(t)) &&
+      (!query || [libraryName(it), it.name, it.title, m.author, m.year, m.publication, m.doi, m.notes, ...m.tags].join(' ').toLocaleLowerCase().includes(query));
+  });
+  return rows.sort((a, b) => {
+    if (state.sort === 'year') return (b.metadata.year || '').localeCompare(a.metadata.year || '', undefined, {numeric:true}) || libraryName(a).localeCompare(libraryName(b));
+    if (state.sort === 'source') return a.title.localeCompare(b.title) || libraryName(a).localeCompare(libraryName(b));
+    if (state.sort === 'kind') return a.kind.localeCompare(b.kind) || libraryName(a).localeCompare(libraryName(b));
+    return libraryName(a).localeCompare(libraryName(b), undefined, {numeric:true});
+  });
 }
 
-function libControls(it, label) {  // "open its chat" link + delete button, shared by images and files
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.className = 'link';
-  const title = it.title.replace(/^📝\s*/, '');  // older summary chats carry an emoji; show the summary icon as the sidebar does
-  if (title !== it.title) setIconLabel(open, 'summary', title); else open.textContent = title;
-  open.title = 'Open chat';
-  open.onclick = () => openChat(it.chat);
-  const del = document.createElement('button');
-  del.type = 'button';
-  del.className = 'x';
-  del.append(icon('close'));
-  del.title = 'Delete';
-  del.setAttribute('aria-label', `Delete ${label}`);
-  del.onclick = async () => {
-    if (!await showConfirm(`Delete ${label} from "${it.title}"? The model will no longer see it.`)) return;
-    const res = await fetch(libUrl(it), {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
-    if (!res.ok) showAlert(await errorOf(res));
-    showLibrary();
+async function showLibrary() {
+  const signal = navigate();
+  chatId = null; currentProject = null;
+  setView(false, 'lib'); closeStacks(); loadList();
+  const root = document.createElement('div');
+  root.className = 'lib library-workspace';
+  root.innerHTML = `<div class="library-heading"><div><h1>Library</h1><p class="muted">Collect, tag and organize your PDFs, chat attachments and project papers.</p></div><div class="actions"><button type="button" class="primary" data-upload>Add PDF</button><button type="button" class="ghost" data-new>New collection</button></div></div>
+    <div class="library-filters"><input type="search" aria-label="Search Library" placeholder="Search title, author, tags, notes…" data-search>
+    <select aria-label="Item type" data-kind><option value="">All types</option><option value="pdfs">Library PDFs</option><option value="papers">Project papers</option><option value="files">Text files</option><option value="images">Images</option></select>
+    <select aria-label="Sort items" data-sort><option value="name">Title A–Z</option><option value="year">Year, newest first</option><option value="source">Source</option><option value="kind">Type</option></select>
+    <label><input type="checkbox" data-recursive> Include subcollections</label><button type="button" class="ghost" data-reset>Reset filters</button></div>
+    <p class="library-status muted" role="status">Loading Library…</p>
+    <div class="library-layout"><nav class="library-collections" aria-label="Library collections"></nav><section class="library-center" aria-label="Library items"><h2 data-heading></h2><div class="library-bulk"></div><div class="library-table-wrap"></div></section><section class="library-detail" aria-label="Item details"></section></div>`;
+  log.replaceChildren(root);
+  const q = sel => root.querySelector(sel);
+  let data, selected = new Set(), focused = null, busy = false, detailsDirty = false;
+  const collapsed = new Set();
+  const status = message => { q('.library-status').textContent = message; };
+  const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+  const button = (label, action, cls = 'ghost') => { const b = el('button', label, cls); b.type = 'button'; b.onclick = action; return b; };
+  async function mutate(url, method, body) {
+    if (busy || signal.aborted) return false;
+    busy = true; root.setAttribute('aria-busy', 'true'); status('Saving…');
+    try {
+      // Do not cancel a write when navigating away: it may already have reached the server.
+      const res = await fetch(url, {method, headers: JSON_HEADERS, body: JSON.stringify(body)});
+      if (!res.ok) throw Error(await errorOf(res));
+      const updated = await res.json();
+      if (signal.aborted) return false;
+      data = updated; render(); status('Saved.'); return true;
+    } catch (e) { if (!signal.aborted) status(`Could not save: ${e.message}`); return false; }
+    finally { busy = false; root.removeAttribute('aria-busy'); }
+  }
+  const update = (ids, changes) => mutate('/api/library/items', 'PATCH', {ids, changes});
+  const collectionOptions = select => {
+    select.replaceChildren(new Option('Choose collection…', ''));
+    [...data.collections].sort((a,b) => libraryCollectionPath(data.collections,a.id).localeCompare(libraryCollectionPath(data.collections,b.id))).forEach(c => select.add(new Option(libraryCollectionPath(data.collections,c.id), c.id)));
   };
-  return [open, del];
+  function editCollection(current = null) {
+    const d = el('dialog', null, 'event-editor');
+    d.innerHTML = `<form><h2>${current ? 'Edit collection' : 'New collection'}</h2><label>Name<input name="name" required maxlength="120" autocomplete="off"></label><label>Parent collection<select name="parent"><option value="">My Library</option></select></label><p class="muted">Collections group items without moving their original files.</p><div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div><p role="status"></p></form>`;
+    const form = d.querySelector('form'), fields = form.elements;
+    fields.name.value = current?.name || '';
+    const excluded = current ? libraryDescendants(data.collections,current.id) : new Set();
+    for (const c of data.collections) if (!excluded.has(c.id)) fields.parent.add(new Option(libraryCollectionPath(data.collections,c.id),c.id));
+    fields.parent.value = current?.parent || (data.collections.some(c => c.id === libraryUI.scope) ? libraryUI.scope : '');
+    const close = () => d.close();
+    d.querySelector('[data-cancel]').onclick = close;
+    d.onclose = () => d.remove();
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const submit = form.querySelector('[type=submit]'); submit.disabled = true;
+      const ok = await mutate('/api/library/collections', current ? 'PATCH' : 'POST', {id: current?.id, name: fields.name.value, parent: fields.parent.value || null});
+      submit.disabled = false;
+      if (ok || signal.aborted) close(); else d.querySelector('[role=status]').textContent = q('.library-status').textContent;
+    };
+    document.body.append(d); d.showModal(); fields.name.focus();
+    signal.addEventListener('abort', close, {once:true});
+  }
+  function uploadPDF() {
+    if (!data || busy) return;
+    const d = el('dialog', null, 'event-editor');
+    d.setAttribute('aria-label', 'Add PDF to Library');
+    d.innerHTML = '<form><h2>Add PDF</h2><label>Collection<select name="collection"><option value="">My Library (unfiled)</option></select></label><label>PDF file<input type="file" name="file" accept=".pdf,application/pdf" required></label><p class="muted">Up to 50 MB.</p><label><input type="checkbox" name="metadata" checked> Extract paper metadata with AI</label><p class="muted">Sends only text from this PDF’s opening pages to the configured model. Existing Library details, tags and collections are never sent. Turn off for a local-only upload.</p><div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Add PDF</button></div><p role="status"></p></form>';
+    const form = d.querySelector('form'), fields = form.elements, message = d.querySelector('[role=status]');
+    for (const c of data.collections) fields.collection.add(new Option(libraryCollectionPath(data.collections, c.id), c.id));
+    fields.collection.value = data.collections.some(c => c.id === libraryUI.scope) ? libraryUI.scope : '';
+    const close = () => d.close();
+    d.querySelector('[data-cancel]').onclick = close;
+    d.onclose = () => { signal.removeEventListener('abort', close); d.remove(); };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (busy) return;
+      const file = fields.file.files[0];
+      if (!file) return;
+      if (!/\.pdf$/i.test(file.name) || file.size > 50 * 1024 * 1024) { message.textContent = 'Choose a PDF of up to 50 MB.'; return; }
+      const collection = fields.collection.value, submit = form.querySelector('[type=submit]');
+      const body = new FormData(); body.append('file', file);
+      busy = true; submit.disabled = true; message.textContent = 'Adding PDF…';
+      try {
+        const res = await fetch('/api/library/pdfs?collection=' + encodeURIComponent(collection) + '&metadata=' + (fields.metadata.checked ? '1' : '0'), {method:'POST', headers:{'X-CSRFToken':csrf}, body});
+        if (!res.ok) throw Error(await errorOf(res));
+        const updated = await res.json();
+        if (signal.aborted) return;
+        data = updated; libraryUI.scope = collection || 'all'; libraryUI.query = ''; libraryUI.kind = ''; libraryUI.tags = [];
+        q('[data-search]').value = ''; q('[data-kind]').value = '';
+        focused = updated.uploaded; detailsDirty = false; selected.clear(); render(); status(updated.job ? 'PDF added. AI metadata extraction is running…' : 'PDF added.'); close();
+      } catch (err) { if (!signal.aborted) message.textContent = 'Could not add PDF: ' + err.message; }
+      finally { busy = false; submit.disabled = false; }
+    };
+    document.body.append(d); d.showModal();
+    signal.addEventListener('abort', close, {once:true});
+  }
+  function renderCollections() {
+    const nav = q('.library-collections'); nav.replaceChildren();
+    const choose = id => { libraryUI.scope = id; selected.clear(); focused = null; detailsDirty = false; render(); };
+    const row = (id, name, count, depth = 0) => {
+      const wrap = el('div', null, 'library-collection-row'); wrap.style.paddingLeft = `${depth * 14}px`;
+      const b = button(`${name} (${count})`, () => choose(id));
+      b.classList.add('library-scope');
+      b.replaceChildren(el('span',name),el('span',String(count),'library-scope-count'));
+      if (libraryUI.scope === id) b.setAttribute('aria-current', 'true');
+      b.title = name;
+      wrap.append(b); nav.append(wrap); return wrap;
+    };
+    nav.append(el('h2','Browse'));
+    row('all','My Library',data.items.length);
+    row('unfiled','Unfiled Items',data.items.filter(i => !i.metadata.collections.length).length);
+    row('starred','Starred',data.items.filter(i => i.metadata.starred).length);
+    nav.append(el('h2','Collections'));
+    const tree = (parent, depth) => {
+      for (const c of data.collections.filter(c => c.parent === parent).sort((a,b) => a.name.localeCompare(b.name))) {
+        const ids = libraryUI.recursive ? libraryDescendants(data.collections,c.id) : new Set([c.id]);
+        const wrap = row(c.id,c.name,data.items.filter(i => i.metadata.collections.some(id => ids.has(id))).length,depth);
+        const children = data.collections.some(x => x.parent === c.id);
+        if (children) {
+          const toggle = button(collapsed.has(c.id) ? '▸' : '▾', () => { collapsed.has(c.id) ? collapsed.delete(c.id) : collapsed.add(c.id); renderCollections(); });
+          toggle.setAttribute('aria-label',`Toggle ${c.name}`); toggle.setAttribute('aria-expanded',String(!collapsed.has(c.id))); wrap.prepend(toggle);
+        }
+        wrap.ondragover = e => { if (e.dataTransfer.types.includes('application/x-pai-library')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } };
+        wrap.ondrop = e => {
+          e.preventDefault();
+          try { const ids = JSON.parse(e.dataTransfer.getData('application/x-pai-library')); if (Array.isArray(ids)) update(ids,{addCollections:[c.id]}); } catch { status('Could not read the dragged items.'); }
+        };
+        if (!collapsed.has(c.id)) tree(c.id,depth+1);
+      }
+    };
+    tree(null,0);
+    if (!data.collections.length) nav.append(el('p','Create a collection to start filing items.','muted'));
+    const current = data.collections.find(c => c.id === libraryUI.scope);
+    if (current) {
+      const actions = el('div',null,'library-collection-actions');
+      actions.append(button('Edit / move collection',() => editCollection(current)));
+      actions.append(button('Delete collection',async () => {
+        if (await showConfirm(`Delete “${current.name}” and its subcollections? All files are kept in My Library and in their other collections.`)) await mutate('/api/library/collections','DELETE',{id:current.id});
+      },'ghost danger'));
+      nav.append(actions);
+    }
+    nav.append(el('h2','Tags'));
+    const tags = [...new Set(data.items.flatMap(i => i.metadata.tags))].sort((a,b) => a.localeCompare(b));
+    if (!tags.length) nav.append(el('p','Add tags in item details or to selected items.','muted'));
+    const tagbox = el('div',null,'library-tags');
+    for (const tag of tags) {
+      const b = button(tag,() => { libraryUI.tags = libraryUI.tags.includes(tag) ? libraryUI.tags.filter(t => t !== tag) : [...libraryUI.tags,tag]; render(); });
+      b.setAttribute('aria-pressed',String(libraryUI.tags.includes(tag))); tagbox.append(b);
+    }
+    nav.append(tagbox);
+  }
+  function renderBulk(rows) {
+    const bulk = q('.library-bulk'); bulk.replaceChildren();
+    bulk.append(el('span',`${selected.size} selected`));
+    const target = el('select'); target.setAttribute('aria-label','Collection for selected items'); collectionOptions(target);
+    const add = button('Add to collection',() => { if (target.value) update([...selected],{addCollections:[target.value]}); });
+    add.disabled = !selected.size || !data.collections.length;
+    bulk.append(target,add);
+    if (data.collections.some(c => c.id === libraryUI.scope)) {
+      const remove = button('Remove from collection',() => update([...selected],{removeCollections:[libraryUI.scope]}));
+      remove.disabled = !selected.size; bulk.append(remove);
+    }
+    const tag = button('Add tags',async () => {
+      const value = await showPrompt('Tags, separated by commas');
+      if (value?.trim()) update([...selected],{addTags:value.split(',').map(t => t.trim()).filter(Boolean)});
+    });
+    tag.disabled = !selected.size; bulk.append(tag);
+    const star = button('Star selected',() => update([...selected],{starred:true})); star.disabled = !selected.size; bulk.append(star);
+    const unstar = button('Unstar selected',() => update([...selected],{starred:false})); unstar.disabled = !selected.size; bulk.append(unstar);
+  }
+  function renderTable(rows) {
+    const wrap = q('.library-table-wrap'); wrap.replaceChildren();
+    if (!rows.length) { wrap.append(el('p',data.items.length ? 'No items match. Try another collection or reset the filters.' : 'Your Library is empty. Use Add PDF, attach files in a chat, or upload papers in a project.','muted')); return; }
+    const table = el('table',null,'library-table');
+    table.innerHTML = '<thead><tr><th><input type="checkbox" aria-label="Select all visible items"></th><th>Title</th><th>Type</th><th>Author / year</th><th>Source</th></tr></thead><tbody></tbody>';
+    const all = table.querySelector('input'); all.checked = rows.every(i => selected.has(i.id)); all.indeterminate = !all.checked && rows.some(i => selected.has(i.id));
+    all.onchange = () => { rows.forEach(i => all.checked ? selected.add(i.id) : selected.delete(i.id)); render(); };
+    for (const it of rows) {
+      const tr = el('tr'); tr.draggable = true;
+      if (focused === it.id) tr.classList.add('active');
+      tr.ondragstart = e => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('application/x-pai-library',JSON.stringify(selected.has(it.id) ? [...selected] : [it.id])); };
+      const pick = el('input'); pick.type='checkbox'; pick.checked=selected.has(it.id); pick.setAttribute('aria-label',`Select ${libraryName(it)}`);
+      pick.onchange=()=>{ pick.checked ? selected.add(it.id) : selected.delete(it.id); render(); };
+      const td = el('td'); td.append(pick); tr.append(td);
+      const title = el('td'), b = button(`${it.metadata.starred ? '★ ' : ''}${libraryName(it)}`,() => { focused=it.id; detailsDirty=false; renderTable(rows); renderDetails(); },'link');
+      title.append(b);
+      if (it.metadata.tags.length) title.append(el('small',it.metadata.tags.join(' · '),'muted'));
+      tr.append(title,el('td',({images:'Image',files:'Text',papers:'PDF',pdfs:'PDF'})[it.kind]),el('td',[it.metadata.author,it.metadata.year].filter(Boolean).join(' · ')),el('td',it.title));
+      table.querySelector('tbody').append(tr);
+    }
+    wrap.append(table);
+  }
+  function renderDetails() {
+    const panel = q('.library-detail'); panel.replaceChildren();
+    const it = data.items.find(i => i.id === focused);
+    if (!it) { panel.append(el('h2','Item details'),el('p','Select an item title to edit its details, tags and collections. Drag rows onto a collection, or use the selection controls.','muted')); return; }
+    panel.append(el('h2',libraryName(it)));
+    const open = el('a','Open file','primary library-open'); open.href=libraryFileUrl(it); open.target='_blank'; open.rel='noopener'; panel.append(open);
+    if (it.kind !== 'pdfs') panel.append(button(it.kind === 'papers' ? 'Open project / hub' : 'Open source chat',() => it.kind === 'papers' ? showProject(it.project) : openChat(it.chat),'ghost'));
+    if (it.kind === 'images') { const img=el('img'); img.src=libraryFileUrl(it); img.alt=libraryName(it); img.className='library-preview'; panel.append(img); }
+    panel.append(el('p',['papers','pdfs'].includes(it.kind) ? `${it.pages} pages · ${it.name}` : it.kind==='files' ? `${it.size.toLocaleString()} bytes · ${it.name}` : it.title,'muted'));
+    if (it.kind === 'pdfs') {
+      const extraction = it.metadataExtraction;
+      const active = extraction?.status === 'running';
+      panel.append(el('p', active ? 'Extracting paper metadata with AI…' : extraction?.status === 'complete'
+        ? extraction.warning : extraction?.error || 'Use AI to fill missing paper metadata from this PDF.', 'muted'));
+      const extract = button(active ? 'Extracting metadata…' : 'Fill missing metadata with AI', async () => {
+        if (busy || signal.aborted) return;
+        if (detailsDirty) { status('Save your edited details before extracting metadata.'); return; }
+        busy = true; extract.disabled = true;
+        try {
+          const res = await fetch(libraryFileUrl(it) + '/metadata', {method:'POST', headers:JSON_HEADERS});
+          if (!res.ok) throw Error(await errorOf(res));
+          const updated = await res.json();
+          if (signal.aborted) return;
+          data = updated; if (!detailsDirty) render(); status('Extracting paper metadata with AI…');
+        } catch(e) { if (!signal.aborted) status(e.message); }
+        finally { busy = false; extract.disabled = false; }
+      });
+      extract.disabled = active; panel.append(extract);
+      if (extraction?.evidence && Object.keys(extraction.evidence).length) {
+        const evidence = el('details'), summary = el('summary','AI extraction evidence'); evidence.append(summary);
+        for (const [key, item] of Object.entries(extraction.evidence)) {
+          evidence.append(el('p', `${key === 'label' ? 'Title' : key}: ${item.value} · PDF page ${item.page} — “${item.quote}”`));
+        }
+        panel.append(evidence);
+      }
+    }
+    const form=el('form');
+    form.oninput = () => { detailsDirty = true; };
+    for (const [key,label,max] of [['label','Title',500],['author','Author(s)',500],['year','Year',20],['publication','Publication',500],['doi','DOI',300],['tags','Tags (comma-separated)',null],['notes','Notes',20000]]) {
+      const l=el('label',label), input=el(key==='notes' ? 'textarea' : 'input'); input.name=key; input.value=key==='tags' ? it.metadata.tags.join(', ') : it.metadata[key] || ''; if(max) input.maxLength=max;
+      if(key==='label') input.placeholder=it.name;
+      if(key==='notes') input.rows=5;
+      l.append(input); form.append(l);
+    }
+    const starred=el('label','Starred '), star=el('input'); star.type='checkbox'; star.name='starred'; star.checked=it.metadata.starred; starred.prepend(star); form.append(starred);
+    const memberships=el('fieldset'); memberships.append(el('legend','Collections'));
+    for (const c of data.collections) { const l=el('label'), box=el('input'); box.type='checkbox'; box.name='collection'; box.value=c.id; box.checked=it.metadata.collections.includes(c.id); l.append(box,libraryCollectionPath(data.collections,c.id)); memberships.append(l); }
+    if (!data.collections.length) memberships.append(el('p','Create a collection first.','muted'));
+    form.append(memberships);
+    const save=button('Save details',null,'primary'); save.type='submit'; form.append(save);
+    form.onsubmit=async e=>{
+      e.preventDefault(); const fields=new FormData(form), changes={};
+      for(const key of ['label','author','year','publication','doi','notes']) changes[key]=fields.get(key);
+      changes.tags=fields.get('tags').split(',').map(t=>t.trim()).filter(Boolean); changes.starred=star.checked; changes.collections=fields.getAll('collection');
+      save.disabled=true; detailsDirty=false; const saved=await update([it.id],changes); if(!saved)detailsDirty=true; save.disabled=false;
+    };
+    panel.append(form,el('p','Details and notes stay local. Editing a title here does not rename the original file.','muted'));
+    if (it.kind === 'pdfs') panel.append(button('Delete PDF…', async () => {
+      if (busy || !await showConfirm(`Permanently delete “${it.name}” from Library and all collections? This cannot be undone.`)) return;
+      busy = true;
+      try {
+        const res = await fetch(libraryFileUrl(it), {method:'DELETE', headers:JSON_HEADERS});
+        if (!res.ok) throw Error(await errorOf(res));
+        const updated = await res.json();
+        if (signal.aborted) return;
+        data = updated; focused = null; selected.clear(); render(); status('PDF deleted.');
+      } catch (e) { if (!signal.aborted) status(e.message); } finally { busy = false; }
+    }));
+    else if (it.kind !== 'papers') panel.append(button('Delete attachment from chat…',async () => {
+      if (busy || !await showConfirm(`Permanently delete “${it.name}” from “${it.title}”? It will disappear from all collections and future chat context. This cannot be undone.`)) return;
+      busy=true;
+      try {
+        const res=await fetch(libUrl(it),{method:'DELETE',headers:JSON_HEADERS}); if(!res.ok) throw Error(await errorOf(res));
+        const updated=await loadView('/api/library?organize=1',signal); if(signal.aborted) return;
+        data=updated; selected.clear(); focused=null; render(); status('Attachment deleted.');
+      } catch(e) { if(!signal.aborted) status(e.message); } finally { busy=false; }
+    }));
+    else panel.append(el('p','To delete this paper permanently, open its project.','muted'));
+  }
+  function render() {
+    if (signal.aborted) return;
+    if (!['all','unfiled','starred'].includes(libraryUI.scope) && !data.collections.some(c=>c.id===libraryUI.scope)) libraryUI.scope='all';
+    libraryUI.tags=libraryUI.tags.filter(t=>data.items.some(i=>i.metadata.tags.includes(t)));
+    const rows=libraryFilter(data,libraryUI), visible=new Set(rows.map(i=>i.id));
+    selected=new Set([...selected].filter(id=>visible.has(id)));
+    if (!visible.has(focused)) { focused=null; detailsDirty=false; }
+    q('[data-heading]').textContent=({all:'My Library',unfiled:'Unfiled Items',starred:'Starred'})[libraryUI.scope] || libraryCollectionPath(data.collections,libraryUI.scope);
+    status(`${rows.length} of ${data.items.length} items · ${selected.size} selected`);
+    renderCollections(); renderBulk(rows); renderTable(rows); renderDetails();
+  }
+  // Observe existing jobs; loading Library never starts AI. Preserve unsaved detail edits during refresh.
+  let metadataTimer;
+  const pollMetadata = async () => {
+    try {
+      if (signal.aborted) return;
+      if (data?.items.some(it => it.metadataExtraction?.status === 'running') && !busy && !detailsDirty) {
+        const updated = await loadView('/api/library?organize=1', signal);
+        if (!signal.aborted && !busy && !detailsDirty && updated && JSON.stringify(updated.items) !== JSON.stringify(data.items)) {
+          data = updated; render();
+        }
+      }
+    } catch (e) { /* retain the current view; retry on the next poll */ }
+    finally { if (!signal.aborted) metadataTimer = setTimeout(pollMetadata, 1500); }
+  };
+  signal.addEventListener('abort', () => clearTimeout(metadataTimer), {once:true});
+  metadataTimer = setTimeout(pollMetadata, 1500);
+  q('[data-search]').value=libraryUI.query; q('[data-kind]').value=libraryUI.kind; q('[data-sort]').value=libraryUI.sort; q('[data-recursive]').checked=libraryUI.recursive;
+  q('[data-search]').oninput=e=>{libraryUI.query=e.target.value;if(data)render();};
+  q('[data-kind]').onchange=e=>{libraryUI.kind=e.target.value;if(data)render();};
+  q('[data-sort]').onchange=e=>{libraryUI.sort=e.target.value;if(data)render();};
+  q('[data-recursive]').onchange=e=>{libraryUI.recursive=e.target.checked;if(data)render();};
+  q('[data-reset]').onclick=()=>{libraryUI.query='';libraryUI.kind='';libraryUI.tags=[];q('[data-search]').value='';q('[data-kind]').value='';if(data)render();};
+  q('[data-new]').onclick=()=>{if(data)editCollection();};
+  q('[data-upload]').onclick=uploadPDF;
+  try { data=await loadView('/api/library?organize=1',signal); if(!signal.aborted)render(); }
+  catch(e) { if(!signal.aborted)status(`Could not load Library: ${e.message}`); }
 }
 
 function setBusy(busy) {
   sendBtn.replaceChildren(icon(busy ? 'stop' : 'send'));
   sendBtn.setAttribute('aria-label', busy ? 'Stop' : 'Send');
   sendBtn.title = busy ? 'Stop' : 'Send';
-  $('#cat').disabled = busy;  // the server refuses edits to a chat that is still answering
+  $('#cat').disabled = $('#esave').disabled = busy;  // the server refuses edits to a chat that is still answering
   updateCompact();
 }
 
@@ -1259,7 +1706,8 @@ async function send() {
   input.value = ''; autosize();
   leaveWelcome();
   addMessage('user', text, imgs, '', docs, picked);
-  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject, docs: picked});
+  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject, docs: picked, writingStyle: currentWritingStyle,
+    ...(currentEmailer && {emailer: true, saved: emailerSaved, emailerName: $('#ename').value.trim()})});
 }
 
 async function streamReply(url, body) {
@@ -1460,7 +1908,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeStacks(
 // on a phone the open sidebar covers the page, so opening something or tapping beside it puts it away
 document.addEventListener('click', e => {
   if (innerWidth <= 700 && !document.body.classList.contains('collapsed')
-      && (e.target.closest('#side .title, #nav .nav-btn:not([aria-controls]), .stack .title') || !e.target.closest('#side, .stack, dialog'))) showSide(false);
+      && (e.target.closest('#side .title, #nav .nav-btn:not([aria-controls]), .stack .title, .stack .nav-btn') || !e.target.closest('#side, .stack, dialog'))) showSide(false);
 });
 function showSide(show) {
   const t = $('#sidetoggle'), label = show ? 'Collapse sidebar' : 'Expand sidebar';
@@ -1865,6 +2313,22 @@ function renderTodos(root) {
       if(task.checklist.length)badge(task.checklist.filter(i=>i.done).length+'/'+task.checklist.length+' checklist');
       task.tags.forEach(t=>badge(t,'todo-tag'));open.append(meta);
       const body=document.createElement('div');body.className='todo-body';body.append(open);
+      if(task.checklist.length) {
+        const checklist=document.createElement('ul');checklist.className='todo-checklist-preview';
+        task.checklist.forEach((item,index)=>{
+          const entry=document.createElement('li');if(item.done)entry.classList.add('done');
+          const itemCheck=document.createElement('input');itemCheck.type='checkbox';itemCheck.checked=item.done;itemCheck.disabled=task.trashed;
+          itemCheck.setAttribute('aria-label',`${item.done?'Reopen':'Complete'} checklist item: ${item.text}`);
+          itemCheck.onchange=async()=>{
+            itemCheck.disabled=true;
+            const updated=task.checklist.map((current,i)=>i===index?{...current,done:itemCheck.checked}:current);
+            try{await todoRequest(task.id,'PATCH',{checklist:updated});if(root.isConnected)renderTodos(root);}
+            catch(e){itemCheck.checked=!itemCheck.checked;itemCheck.disabled=false;root.querySelector('.todo-status').textContent=e.message;}
+          };
+          const label=document.createElement('span');label.textContent=item.text;entry.append(itemCheck,label);checklist.append(entry);
+        });
+        body.append(checklist);
+      }
       if(task.notes) {  // folded under the title, as Markdown; a search that matches the notes unfolds them
         const notes=document.createElement('details');notes.className='todo-notes';
         notes.innerHTML='<summary>Notes</summary><div class="md"></div>';notes.lastChild.innerHTML=md(task.notes);
@@ -1973,9 +2437,11 @@ async function showWriting() {  // the user's own writing; its style profile is 
     <p class="muted">Add papers, theses and reports you wrote yourself. The chat model sums up how you write with the writing-style-profile skill,
       and the write-in-my-style skill follows that profile whenever you ask for help writing a paper.</p>
     <p class="actions">
-      <button type="button" class="primary" data-act="upload"><img class="icon" src="/icons/upload.svg" alt=""> Add your writing</button>
+      <button type="button" class="primary" data-writing-chat disabled>Chat in my writing style</button>
+      <button type="button" class="ghost" data-act="upload"><img class="icon" src="/icons/upload.svg" alt=""> Add your writing</button>
       <button type="button" class="ghost" data-act="style" hidden>Update style profile</button>
     </p>
+    <p class="muted">Start a chat here to apply your saved style to every reply, including follow-up questions. Add writing samples and generate a profile first.</p>
     <input type="file" accept=".pdf,.docx,.txt,.md,.tex,.html,.htm,.epub" multiple hidden>
     <p class="muted" role="status">Loading…</p>
     <details class="overview" open><summary></summary><div class="md"></div></details>
@@ -1984,7 +2450,9 @@ async function showWriting() {  // the user's own writing; its style profile is 
   log.replaceChildren(view);
   const status = view.querySelector('[role=status]'), picker = view.querySelector('input[type=file]');
   const buttons = view.querySelectorAll('[data-act]');
+  view.querySelector('[data-writing-chat]').onclick = () => newChat(null, true);
   function draw(lib) {
+    view.querySelector('[data-writing-chat]').disabled = !lib.style?.trim();
     const summary = view.querySelector('summary');
     setIconLabel(summary, 'summary', lib.style ? 'Your writing style profile' : 'No style profile yet');
     if (lib.style_updated) summary.append(` · updated ${new Date(lib.style_updated * 1000).toLocaleDateString()}`);
@@ -2048,9 +2516,21 @@ async function showWriting() {  // the user's own writing; its style profile is 
   act('/api/writing', 'GET', null, 'Loading…');
 }
 $('#writing').onclick = showWriting;
+$('#emailer').onclick = () => newChat(null, false, true);
+$('#ename').onchange = () => { try { localStorage.setItem('emailerName', $('#ename').value.trim()); } catch {} };
+$('#esave').onchange = async e => {
+  const saved = e.target.checked;
+  if (chatId) {  // 404: nothing sent yet, so the first message carries the mode
+    const res = await fetch(`/api/chats/${chatId}`, {method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({saved})});
+    if (!res.ok && res.status !== 404) { e.target.checked = !saved; return showAlert(await errorOf(res)); }
+  }
+  emailerSaved = saved;
+  loadList();
+};
 
 // Notes: OneNote-style pages, organised project > section > page; pages without a project wait under "To be classified".
 // Local only (see AI_DATA_POLICY.md): nothing here calls the model.
+let notesFiles = [];
 let notesAll = [], notesProject = '', notesSection = null, notesPageId = null, notesQuery = '', notesSuggest = [];
 let notesSaving = Promise.resolve(), notesTimer = null, notesPending = null;  // edits save after a pause, one request at a time
 const noteTitle = n => n.title || 'Untitled page';
@@ -2070,8 +2550,77 @@ const noteMarkdown = (n, now = new Date()) => ['---', `title: ${JSON.stringify(n
   `# ${noteTitle(n)}`, '', n.body.trim(), ''].join('\n');
 // characters Windows forbids in file names become spaces; it also drops trailing dots and spaces
 const noteFileName = n => (noteTitle(n).replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 100) || 'Untitled page') + '.md';
+// Stable Markdown references contain only a file ID and project, never an unlock key.
+const noteFileURL = f => '/api/notes/files/' + f.id + '?project=' + encodeURIComponent(f.project).replace(/[()]/g, c => '%' + c.charCodeAt(0).toString(16));
+const noteFileCitation = f => '[' + f.name.replace(/[\\\[\]`*_<>]/g, c => '\\' + c).replace(/[\r\n]/g, ' ') + '](' + noteFileURL(f) + ')';
+async function notesDownload(url, project, signal) {
+  const u = new URL(url, location.origin);
+  if (u.origin !== location.origin || !/^\/api\/notes\/files\/[0-9a-f-]{36}$/.test(u.pathname)) return;
+  // Use the current page's project, so moving a page never grants access to its former project's files.
+  u.search = new URLSearchParams({project});
+  const r = await fetch(u, {headers: notesHeaders(), cache: 'no-store', signal});
+  if (!r.ok) throw Error(await errorOf(r));
+  const blob = await r.blob();
+  if (signal.aborted) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = notesFiles.find(f => u.pathname.endsWith('/' + f.id))?.name || 'Project file';
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function notesPreviewFile(url, project, signal) {
+  const u = new URL(url, location.origin);
+  if (u.origin !== location.origin || !/^\/api\/notes\/files\/[0-9a-f-]{36}$/.test(u.pathname)) return;
+  const file = notesFiles.find(f => f.project === project && u.pathname.endsWith('/' + f.id));
+  if (!file || !/\.pdf$/i.test(file.name)) return notesDownload(url, project, signal);
+  if (signal.aborted) return;
+  notesCloseFilePreview();
+  const d = document.createElement('dialog'), controller = new AbortController();
+  d.className = 'modal notes-file-preview';
+  d.setAttribute('aria-label', 'PDF preview');
+  d.innerHTML = '<div class="notes-file-heading"><strong></strong><button type="button" class="ghost" data-download>Download</button><button type="button" class="ghost" data-close aria-label="Close PDF preview">Close</button></div><p class="muted" role="status">Loading PDF…</p><iframe title="PDF preview" hidden></iframe>';
+  d.querySelector('strong').textContent = file.name;
+  const frame = d.querySelector('iframe'), status = d.querySelector('[role=status]');
+  let blobURL = null, closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    controller.abort();
+    signal.removeEventListener('abort', close);
+    frame.remove();
+    if (blobURL) URL.revokeObjectURL(blobURL);
+    d.close(); d.remove();
+    if (notesFilePreview === close) notesFilePreview = null;
+  };
+  notesFilePreview = close;
+  signal.addEventListener('abort', close, {once: true});
+  d.addEventListener('close', close);
+  d.querySelector('[data-close]').onclick = close;
+  d.onclick = e => { if (e.target === d) close(); };
+  d.querySelector('[data-download]').onclick = async () => {
+    try { await notesDownload(url, project, controller.signal); }
+    catch (e) { if (e.name !== 'AbortError') status.textContent = e.message; }
+  };
+  document.body.append(d); d.showModal();
+  try {
+    // Fetch with the in-memory project key; the frame receives only a temporary local PDF URL.
+    u.search = new URLSearchParams({project});
+    const r = await fetch(u, {headers: notesHeaders(), cache: 'no-store', signal: controller.signal});
+    if (!r.ok) throw Error(await errorOf(r));
+    const blob = await r.blob();
+    if (closed || signal.aborted) return;
+    if (!(await blob.slice(0, 1024).text()).includes('%PDF-')) throw Error('This file is not a readable PDF. Use Download to save the original.');
+    if (closed || signal.aborted) return;
+    blobURL = URL.createObjectURL(new Blob([blob], {type: 'application/pdf'}));
+    frame.src = blobURL; frame.hidden = false;
+    status.textContent = 'If the PDF does not display in your browser, use Download.';
+  } catch (e) {
+    if (!closed && e.name !== 'AbortError') status.textContent = 'Could not preview PDF: ' + e.message;
+  }
+}
 // Unlock keys are deliberately never persisted in browser storage.
 let notesKeys = {}, notesLocks = {};
+let notesFilePreview = null;
+function notesCloseFilePreview() { notesFilePreview?.(); }
 const notesHeaders = () => ({...JSON_HEADERS, 'X-Notes-Keys': Object.values(notesKeys).join(',')});
 async function notesRequest(url, method = 'GET', body) {
   const r = await fetch(url, {method, headers: notesHeaders(), body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'});
@@ -2079,19 +2628,21 @@ async function notesRequest(url, method = 'GET', body) {
   return r.json();
 }
 function notesRelock(project) {
+  notesCloseFilePreview();
   const headers = notesHeaders();
   if (project) headers['X-Notes-Keys'] = notesKeys[project] || '';
   const saving = notesFlush();
   if (project) delete notesKeys[project]; else notesKeys = {};
+  notesFiles = notesFiles.filter(f => project ? f.project !== project : !Object.hasOwn(notesLocks, f.project));
   notesAll = notesAll.filter(n => project ? n.project !== project : !Object.hasOwn(notesLocks, n.project));
   document.querySelector('.notes-app')?.replaceChildren();
   // Flush captures its headers before the key is forgotten; revoke after pending saves finish.
   return saving.then(() => fetch('/api/notes/unlock', {method: 'DELETE', headers, keepalive: true}));
 }
 async function notesReload(root) {
-  const [pages, locks] = await Promise.all([notesRequest('/api/notes'), notesRequest('/api/notes/locks')]);
+  const [pages, locks, files] = await Promise.all([notesRequest('/api/notes'), notesRequest('/api/notes/locks'), notesRequest('/api/notes/files')]);
   if (!root.isConnected) return;
-  notesAll = pages; notesLocks = locks; renderNotes(root);
+  notesAll = pages; notesLocks = locks; notesFiles = files; renderNotes(root);
 }
 async function notesPassword(root, project, action) {
   const signal = navController.signal;
@@ -2163,9 +2714,9 @@ async function showNotes() {
   log.replaceChildren(root);
   try {
     await notesFlush();  // so the pages loaded below include the last edit
-    const [pages, tasks, projects, locks] = await Promise.all(['/api/notes', '/api/todos', '/api/projects', '/api/notes/locks'].map(u => loadView(u, signal)));
+    const [pages, tasks, projects, locks, files] = await Promise.all(['/api/notes', '/api/todos', '/api/projects', '/api/notes/locks', '/api/notes/files'].map(u => loadView(u, signal)));
     if (signal.aborted) return;
-    notesAll = pages; notesLocks = locks;
+    notesAll = pages; notesLocks = locks; notesFiles = files;
     notesSuggest = [...tasks.map(t => t.project), ...projects.map(p => p.name)];  // existing to-do and PDF projects, offered when filing a page
     renderNotes(root);
   } catch (e) {
@@ -2206,7 +2757,7 @@ function renderNotes(root) {
   };
   item('inbox', 'To be classified', notesAll.filter(n => !n.project).length, !notesProject, () => go(''));
   const heading = document.createElement('h3'); heading.textContent = 'Projects'; tree.append(heading);
-  for (const p of [...new Set([...notesAll.map(n => n.project).filter(Boolean), ...Object.keys(notesLocks)])].sort((a, b) => a.localeCompare(b))) {
+  for (const p of [...new Set([...notesAll.map(n => n.project).filter(Boolean), ...notesFiles.map(f => f.project), ...Object.keys(notesLocks)])].sort((a, b) => a.localeCompare(b))) {
     const pages = notesAll.filter(n => n.project === p);
     const protectedProject = Object.hasOwn(notesLocks, p), locked = protectedProject && !notesKeys[p];
     item(locked ? 'lock' : 'folder', p, locked ? notesLocks[p] : pages.length, notesProject === p && notesSection === null, () => locked ? notesPassword(root, p, 'unlock') : go(p));
@@ -2265,6 +2816,7 @@ function renderNotes(root) {
   }
 
   function drawPage() {
+    notesCloseFilePreview();
     const box = root.querySelector('.notes-page'), page = notesAll.find(n => n.id === notesPageId);
     if (!page) {
       box.innerHTML = '<div class="notes-blank"><img class="icon" src="/icons/notebook.svg" alt=""><p>Select a page, or add one with <strong>+ Page</strong>.</p></div>';
@@ -2280,6 +2832,10 @@ function renderNotes(root) {
         <button type="button" class="mini" data-ask title="Start a chat with this page attached, to ask the model about it"><img class="icon" src="/icons/chat.svg" alt=""> Ask page</button>
         <button type="button" class="mini" data-export title="Download this page as a Markdown file"><img class="icon" src="/icons/download.svg" alt=""> Export</button>
         <button type="button" class="mini danger" data-delete>Delete</button></div>
+      <details class="notes-files"><summary>Project files</summary>
+        <p class="muted">Shared by all pages in this project. Files stay local; Ask does not read them. Up to 50 MB per file.</p>
+        <button type="button" class="mini" data-upload>Upload files</button><input type="file" data-files multiple hidden>
+        <p class="muted" role="status" data-file-status></p><div data-file-list></div></details>
       <textarea class="notes-body" name="body" aria-label="Page text, in Markdown" maxlength="200000"
         placeholder="Write in Markdown: # headings, **bold**, - lists, - [ ] tasks, [links](https://…)"></textarea>
       <div class="md notes-preview" title="Click to edit"></div>`;
@@ -2309,11 +2865,71 @@ function renderNotes(root) {
       box.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
       if (m === 'edit') return body.focus();
       preview.innerHTML = page.body ? md(page.body) : '<p class="muted">Empty page. Click to write.</p>';
-      preview.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });  // never navigate away from the notes
+      preview.querySelectorAll('a').forEach(a => {
+        a.target = '_blank'; a.rel = 'noopener';
+        const u = new URL(a.href, location.origin);
+        if (u.origin === location.origin && u.pathname.startsWith('/api/notes/files/')) a.onclick = async e => {
+          e.preventDefault();
+          try { await notesPreviewFile(a.href, page.project, navController.signal); }
+          catch (err) { if (err.name !== 'AbortError') showAlert(err.message); }
+        };
+      });  // never navigate away from the notes
     };
     box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => mode(b.dataset.mode));
     preview.onclick = e => { if (!e.target.closest('a, input')) mode('edit'); };
     mode(page.body ? 'preview' : 'edit');
+    const filesBox = box.querySelector('.notes-files'), picker = box.querySelector('[data-files]');
+    filesBox.hidden = !page.project;
+    const fileStatus = box.querySelector('[data-file-status]'), signal = navController.signal;
+    const drawFiles = () => {
+      const list = box.querySelector('[data-file-list]');
+      list.replaceChildren();
+      const files = notesFiles.filter(f => f.project === page.project);
+      if (!files.length) list.textContent = 'No project files yet.';
+      for (const file of files) {
+        const row = document.createElement('div'); row.className = 'notes-file';
+        const name = document.createElement('span'); name.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`; row.append(name);
+        const button = (label, fn) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.textContent = label;
+          b.onclick = async () => { try { await fn(); } catch (e) { if (e.name !== 'AbortError') showAlert(e.message); } }; row.append(b);
+        };
+        button('Cite', () => {
+          const cite = noteFileCitation(file);
+          if (body.value.length - (body.selectionEnd - body.selectionStart) + cite.length > 200000) throw Error('This page is too long to insert a citation.');
+          body.setRangeText(cite, body.selectionStart, body.selectionEnd, 'end');
+          notesEdit(page, {body: body.value}); mode('edit');
+        });
+        button('Download', () => notesDownload(noteFileURL(file), page.project, signal));
+        button('Delete', async () => {
+          if (!await showConfirm(`Delete "${file.name}" from this project? Citations in all pages will stop working.`)) return;
+          await notesRequest(noteFileURL(file), 'DELETE');
+          notesFiles = notesFiles.filter(f => f.id !== file.id);
+          if (box.isConnected && !signal.aborted) drawFiles();
+        });
+        list.append(row);
+      }
+    };
+    box.querySelector('[data-upload]').onclick = () => picker.click();
+    picker.onchange = async () => {
+      const files = [...picker.files]; picker.value = '';
+      const upload = box.querySelector('[data-upload]'); upload.disabled = true;
+      try {
+        for (const file of files) {
+          if (file.size > 50 * 1024 * 1024) throw Error(`${file.name} is larger than 50 MB.`);
+          fileStatus.textContent = `Uploading ${file.name}…`;
+          const form = new FormData(); form.append('file', file);
+          const headers = notesHeaders(); delete headers['Content-Type'];
+          const r = await fetch('/api/notes/files?project=' + encodeURIComponent(page.project), {method: 'POST', headers, body: form, signal});
+          if (!r.ok) throw Error(await errorOf(r));
+          const entry = await r.json();
+          if (!box.isConnected || signal.aborted) return;
+          notesFiles.push(entry); drawFiles();
+        }
+        fileStatus.textContent = 'Uploaded. Use Cite to insert a file link into this page.';
+      } catch (e) { if (e.name !== 'AbortError') fileStatus.textContent = 'Upload failed: ' + e.message; }
+      finally { upload.disabled = false; }
+    };
+    drawFiles();
     box.querySelector('[data-ask]').onclick = () => notesAsk({pageId: page.id});
     box.querySelector('[data-export]').onclick = async () => {
       await notesFlush();  // so the file, and its updated time, match the saved page
@@ -2337,6 +2953,19 @@ function renderNotes(root) {
   drawPage();
 }
 $('#notes').onclick = showNotes;
+
+function showTravel() {
+  navigate();
+  chatId = null; currentProject = null;
+  setView(false, 'travel'); closeStacks();
+  const root = document.createElement('div'); root.className = 'travel-embed';
+  const frame = document.createElement('iframe');
+  frame.title = 'Places';
+  frame.src = '/travel/';
+  root.append(frame);
+  log.replaceChildren(root);
+}
+$('#travel').onclick = showTravel;
 
 
 newChat();

@@ -127,7 +127,9 @@ Then set `OLLAMA_CONTEXT_LENGTH` in `.env` to the same number of tokens (default
 
 ## 4. Chatting
 
-The **sidebar** on the left holds **✎ New chat**, **📁 Projects**, **📚 Learning hubs**, **🧩 Skills** and **🗂 Library**, with the chat list below them. Projects, hubs and skills pop out beside their row; click an item to open it, or click elsewhere (or press Esc) to close. The chat list holds only standalone chats. The **◫** icon at the top collapses the sidebar to a narrow row of icons; on a phone-width screen the open sidebar floats over the page.
+The **sidebar** on the left holds **✎ New chat**, **📁 Projects**, **📚 Learning hubs**, **🧩 Skills** and **Places**, with the chat list below them. **Library** is a secondary action inside **Learning hubs**. Projects, hubs and skills pop out beside their row; click an item to open it, or click elsewhere (or press Esc) to close. The chat list holds only standalone chats. The **◫** icon at the top collapses the sidebar to a narrow row of icons; on a phone-width screen the open sidebar floats over the page.
+
+**Places** lets you save shared pins independently of trips. Click the map or use **Add place by coordinates**, then record a name, visit date, activities and impression. Select a saved place to edit or delete it. Below the map, plan multi-city trips, daily activities, transport and accommodation, and open a print preview. Pins and trips are stored locally in `DATA_DIR/travel.sqlite3`. Location searches go to OpenStreetMap Nominatim and map tiles to Esri; pin notes are not sent to these providers or AI. Only clicking **Inspire Me** sends that city's name to the configured Ollama model for suggestions.
 
 A new chat starts with the message box in the middle of the screen; it moves to the bottom once you send the first message.
 
@@ -258,7 +260,7 @@ This graph maps everything the model finds in the full text. A learning hub also
 A **learning hub** is a project for the papers of one literature review. It works like a project (chats with page citations, paper overviews, JSON export, knowledge graph), and adds a **topic check**: each new paper is compared with the papers already in the hub, so off-topic papers stand out before they muddy the review.
 
 1. In the sidebar, click **📚 Learning hubs**, then **+ New**, and name the hub after the review topic. Hubs are marked **📚**.
-2. Upload papers as in [section 8.1](#81-create-a-project-and-add-pdfs). After its overview is written, each paper's title, keywords, abstract and method (or its opening text, if it has no overview) are embedded and compared with every earlier paper in the hub.
+2. Upload papers as in [section 8.1](#81-create-a-project-and-add-pdfs), or click **Add from Library** to choose standalone Library PDFs or papers in another project/hub. Filter by collection (including subcollections), or search by title, author or filename. New Library PDFs run normal AI document processing for passages, naming, overviews and topic checks; processed project papers reuse their existing overview and passages and only run the destination topic check. Originals stay in Library, and Library organization metadata is never sent to AI. PDFs already imported from Library, and processed papers whose names are already in the hub, are greyed out. (The button is on plain project pages too.) After its overview is written, each paper's title, keywords, abstract and method (or its opening text, if it has no overview) are embedded and compared with every earlier paper in the hub.
 3. Under each paper, **🧭** shows the result, e.g. *🧭 On topic · fit 0.75 (this hub's papers typically 0.72) · closest: Lu 2019 … (0.68), Tan 2023 … (0.66)*:
    - **Fit** is the paper's similarity to the centre of the hub's earlier papers. **Typical** is how well those papers fit each other, so the verdict adapts to how broad the hub is.
    - **On topic:** fit is at least 80% of typical. **Borderline:** 55–80%, usually a neighbouring field. **Off topic:** below 55%.
@@ -344,15 +346,19 @@ The button stays greyed out until the chat nears the model's context window, the
 
 ## 10. Library
 
-**🗂 Library** in the sidebar shows every attachment from every chat:
-- **Images** as a grid. Click an image to open it full size.
-- **Text files** as a list. Click a name to open it.
-- Click the **chat title** under an item to jump to that chat.
-- **✕** deletes the item **from its chat for good**. The model no longer sees it in later messages.
+Open **Learning hubs → Library** to access the Library.
 
-Project PDFs are listed under **Project papers**; delete them on each project's page.
+**Library** brings together chat images, text attachments, and project or learning-hub papers in a three-pane organizer inspired by Zotero.
 
-You can't delete anything from a chat that is still answering. Stop the answer or let it finish, then try again.
+- **Add PDF:** select a collection and click **Add PDF**. Choose a PDF (up to 50 MB) and confirm the destination; **My Library (unfiled)** is also available. The file appears immediately. **Extract paper metadata with AI** is checked by default; turn it off to upload without AI. Extraction runs in the background, sending only bounded text from that PDF’s first five pages to the configured model, and fills missing title, authors, publication year, journal/conference and DOI. Existing details, tags and collection names are never sent. Existing/manual fields are preserved. **AI extraction evidence** lists supporting quotes and PDF page numbers; verify the results before using them as citations. Unsupported fields remain blank. Item details includes **Fill missing metadata with AI** for existing uploads and retries. Failures retain the PDF and current details; scanned PDFs without selectable text need OCR first. Use **Open file** to view it, and **Delete PDF…** in item details to remove the original and its memberships permanently. Deleting a collection alone keeps its PDFs. Back up `DATA_DIR/library_files/`, `DATA_DIR/library_files.json` and `DATA_DIR/library.json` together.
+- **Collections:** click **New collection** and choose its parent to create a folder or subfolder. **Edit / move collection** renames it or changes its parent. Items can belong to multiple collections without duplicating their source files. Selecting a collection shows its direct members; turn on **Include subcollections** to include descendants.
+- **File items:** select their checkboxes, choose a destination and click **Add to collection**, or drag selected rows onto a collection. **Remove from collection** removes only membership in the selected collection. Deleting a collection also removes its subcollections, but keeps every file and memberships in other collections.
+- **Tags and reading lists:** add tags in bulk or edit an item's comma-separated tags. Click tags on the left to filter; selecting several requires all selected tags. **Starred** shows favorites and **Unfiled Items** shows items without any collection.
+- **Search and sort:** search title, original file name, source, author, year, publication, DOI, tags and local notes. Search combines with the current collection, type and tag filters. Sort by title, year, source or type. **Reset filters** clears search, type and tag filters within the current collection.
+- **Item details:** click an item title to edit its display title, author(s), year, publication, DOI, tags, notes and collection memberships, then **Save details**. These are manually entered fields; editing them does not rename or change the original file, project index or model context. Images also show a preview. **Open file** and **Open source chat** / **Open project / hub** navigate to the originals.
+- **Permanent deletion:** **Delete attachment from chat…** in item details removes a chat attachment from all collections and future chat context. It cannot be undone. An answering chat must stop or finish first. Delete project papers from their project's page.
+
+Add new Library items by attaching images/text files in a chat or uploading papers to a project. Collections, tags and item details persist locally in `DATA_DIR/library.json`; back up that file together with the original chats and projects. Browsing, searching, organizing and editing Library details never calls AI. This organizer does not implement Zotero sync, browser capture or citation generation.
 
 ---
 
@@ -360,6 +366,8 @@ You can't delete anything from a chat that is still answering. Stop the answer o
 
 | What | Default location |
 |---|---|
+| Library collections, tags and local item details | `~/.local/share/ollama_web/library.json` |
+| Places and travel itineraries | `~/.local/share/ollama_web/travel.sqlite3` |
 | Chats and attachments | `~/.local/share/ollama_web/chats/` |
 | Projects, PDFs, extracted passages and search indexes | `~/.local/share/ollama_web/projects/` |
 | Personal skills installed through the app | `~/.local/share/ollama_web/skills/` |

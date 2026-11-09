@@ -13,7 +13,8 @@ const fetch = (url, {signal}) => new Promise((resolve, reject) => {
   signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('The user aborted a request.', 'AbortError')); });
 });
 let relocks = 0, inNotes = false;
-const context = {document: {querySelector: () => inNotes}, notesRelock: () => { relocks++; }, fetch, AbortController, DOMException, setTimeout, clearTimeout, errorOf: async res => `Request failed (${res.status})`};
+let leaves = 0;
+const context = {document: {querySelector: () => inNotes}, notesRelock: () => { relocks++; }, leaveEmailer: () => { leaves++; }, fetch, AbortController, DOMException, setTimeout, clearTimeout, errorOf: async res => `Request failed (${res.status})`};
 vm.runInNewContext(helpers, context);
 
 (async () => {
@@ -29,5 +30,6 @@ vm.runInNewContext(helpers, context);
   assert.equal(await late, null);
   inNotes = true; context.navigate();
   assert.equal(relocks, 1, 'leaving Notes must relock protected projects');
+  assert.equal(leaves, 6, 'every view switch must give an unsaved Emailer chat the chance to be deleted');
   console.log('Navigation cancellation and Notes relock checks passed.');
 })();

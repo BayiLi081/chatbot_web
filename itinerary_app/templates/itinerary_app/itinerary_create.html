@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+
+{% block title %}Create Itinerary{% endblock %}
+
+{% block content %}
+    <section class="page-header">
+        <h1>Create New Itinerary</h1>
+        <p>Name the trip first. Cities, days, places, meals, and transport steps come next.</p>
+    </section>
+
+    <section class="content-band">
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div class="form-row">
+                {{ form.name.errors }}
+                {{ form.name.label_tag }}
+                {{ form.name }}
+            </div>
+            <div class="page-actions">
+                <button type="submit">Create Itinerary</button>
+                <a class="button button--secondary" href="{% url 'itinerary_app:itinerary_list' %}">Back to List</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

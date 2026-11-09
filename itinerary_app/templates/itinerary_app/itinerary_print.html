@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Printable Itinerary - {{ itinerary.name }}{% endblock %}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+        crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+        crossorigin=""></script>
+{% endblock %}
+
+{% block content %}
+    <div class="print-page">
+        <section class="page-header print-page-header">
+            <div class="page-header__top no-print">
+                <p><a href="{% url 'itinerary_app:itinerary_detail' itinerary.pk %}">Back to Itinerary</a></p>
+            </div>
+            <h1>{{ itinerary.name }}</h1>
+            <p><span class="status-pill">Printable Itinerary Preview</span></p>
+        </section>
+
+        <section class="print-map-section">
+            <div id="mapid" class="print-map-canvas" aria-label="Printable itinerary map"></div>
+        </section>
+
+        <section class="content-band print-summary">
+            <div class="trip-info__header">
+                <div>
+                    <h2>Trip Plan</h2>
+                    <p class="cost-total">Estimated total cost: {{ total_estimated_cost|floatformat:2 }}</p>
+                </div>
+            </div>
+
+            <div class="trip-info-grid">
+                <div class="trip-info-item">
+                    <p class="section-label">Trip Name</p>
+                    <p>{{ itinerary.name }}</p>
+                </div>
+                <div class="trip-info-item">
+                    <p class="section-label">Travel Dates</p>
+                    <p>{{ itinerary.travel_dates|default:"Not set" }}</p>
+                </div>
+                <div class="trip-info-item">
+                    <p class="section-label">Travelers</p>
+                    <p>{{ itinerary.travelers|default:"Not set" }}</p>
+                </div>
+                <div class="trip-info-item trip-info-item--wide">
+                    <p class="section-label">Overview</p>
+                    <div class="trip-info-copy">{{ itinerary.overview|default:"No overview added."|linebreaksbr }}</div>
+                </div>
+            </div>
+
+            {% if cities %}
+                <ul class="meta">
+                    {% for city in cities %}
+                        <li>{{ city.name }} - {{ city.days_spent }} day{{ city.days_spent|pluralize }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        </section>
+
+        <section class="city-list" aria-label="Printable itinerary details">
+            {% if cities %}
+                {% for city in cities %}
+                    <article class="city-block">
+                        <div class="city-block__header city-block__header--print">
+                            <div>
+                                <h2>{{ city.name }}</h2>
+                                <p class="meta">{{ city.days_spent }} day{{ city.days_spent|pluralize }}</p>
+                            </div>
+                        </div>
+
+                        <div class="day-list">
+                            {% for day in city.days.all %}
+                                <section class="day-block">
+                                    <h4>Day {{ day.day_number }}</h4>
+                                    <div>
+                                        <div class="night-info">
+                                            <div class="night-info__summary">
+                                                <p class="section-label">Accommodation</p>
+                                                {% if day.has_accommodation_details %}
+                                                    <p class="task-title">
+                                                        {% if day.accommodation_name %}
+                                                            <a href="https://www.google.com/maps/search/?api=1&query={{ day.accommodation_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ day.accommodation_name }}</a>
+                                                        {% else %}
+                                                            Overnight stay
+                                                        {% endif %}
+                                                    </p>
+                                                    {% if day.accommodation_price is not None %}
+                                                        <p class="task-detail-line">Price for the day: {{ day.accommodation_price|floatformat:2 }}</p>
+                                                    {% endif %}
+                                                    {% if day.accommodation_address %}
+                                                        <p class="coords">{{ day.accommodation_address|linebreaksbr }}</p>
+                                                    {% endif %}
+                                                    {% if day.accommodation_notes %}
+                                                        <p>{{ day.accommodation_notes|linebreaksbr }}</p>
+                                                    {% endif %}
+                                                {% else %}
+                                                    <p class="meta">No accommodation added for this night.</p>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+
+                                        {% if day.tasks.all %}
+                                            <ul class="task-list">
+                                                {% for task in day.tasks.all %}
+                                                    <li class="task-item">
+                                                        <div class="task-item__top">
+                                                            <p class="task-type">{{ task.get_task_type_display }}</p>
+                                                        </div>
+
+                                                        {% if task.task_type == 'spot' %}
+                                                            {% with spot=task.touristspot %}
+                                                                <div class="task-summary">
+                                                                    <p class="task-title"><a href="https://www.google.com/maps/search/?api=1&query={{ spot.name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ spot.name }}</a></p>
+                                                                    {% if task.estimated_cost is not None %}<p class="task-detail-line">Estimated cost: {{ task.estimated_cost|floatformat:2 }}</p>{% endif %}
+                                                                    {% if spot.latitude and spot.longitude %}
+                                                                        <p class="coords">{{ spot.latitude }}, {{ spot.longitude }}</p>
+                                                                    {% endif %}
+                                                                    {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                                                                </div>
+                                                            {% endwith %}
+                                                        {% elif task.task_type == 'fb' %}
+                                                            {% with place=task.fandb %}
+                                                                <div class="task-summary">
+                                                                    <p class="task-title"><a href="https://www.google.com/maps/search/?api=1&query={{ place.name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ place.name }}</a></p>
+                                                                    {% if task.estimated_cost is not None %}<p class="task-detail-line">Estimated cost: {{ task.estimated_cost|floatformat:2 }}</p>{% endif %}
+                                                                    {% if place.latitude and place.longitude %}
+                                                                        <p class="coords">{{ place.latitude }}, {{ place.longitude }}</p>
+                                                                    {% endif %}
+                                                                    {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                                                                </div>
+                                                            {% endwith %}
+                                                        {% elif task.task_type == 'transport' %}
+                                                            {% with ride=task.transportation %}
+                                                                <div class="task-summary">
+                                                                    <p class="task-title">{{ ride.get_mode_display }}</p>
+                                                                    {% if ride.transportation_mode_id %}<p class="task-detail-line">Transportation mode ID: {{ ride.transportation_mode_id }}</p>{% endif %}
+                                                                    {% if ride.start_location_name %}<p class="task-detail-line">Start: <a href="https://www.google.com/maps/search/?api=1&query={{ ride.start_location_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ ride.start_location_name }}</a></p>{% endif %}
+                                                                    {% if ride.end_location_name %}<p class="task-detail-line">End: <a href="https://www.google.com/maps/search/?api=1&query={{ ride.end_location_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ ride.end_location_name }}</a></p>{% endif %}
+                                                                    {% if ride.departure_time %}<p class="task-detail-line">Departure: {{ ride.departure_time|time:'H:i' }}</p>{% endif %}
+                                                                    {% if ride.arrival_time %}<p class="task-detail-line">Arrival: {{ ride.arrival_time|time:'H:i' }}</p>{% endif %}
+                                                                    {% if task.estimated_cost is not None %}<p class="task-detail-line">Estimated cost: {{ task.estimated_cost|floatformat:2 }}</p>{% endif %}
+                                                                    {% if ride.start_latitude and ride.start_longitude and ride.end_latitude and ride.end_longitude %}
+                                                                        <p class="coords">From {{ ride.start_latitude }}, {{ ride.start_longitude }} to {{ ride.end_latitude }}, {{ ride.end_longitude }}</p>
+                                                                    {% endif %}
+                                                                    {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                                                                </div>
+                                                            {% endwith %}
+                                                        {% endif %}
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% else %}
+                                            <p class="meta">No tasks planned for this day yet.</p>
+                                        {% endif %}
+                                    </div>
+                                </section>
+                            {% endfor %}
+                        </div>
+                    </article>
+                {% endfor %}
+            {% else %}
+                <section class="empty-state">
+                    <h2>No cities yet</h2>
+                    <p>Add a city to start building the itinerary.</p>
+                </section>
+            {% endif %}
+        </section>
+    </div>
+
+    <script src="{% static 'itinerary_app/js/map.js' %}?v=candidate-tasks-1"></script>
+    <script>
+        const itineraryId = {{ itinerary.pk }};
+        const initialCities = JSON.parse('{{ cities_json|escapejs }}');
+
+        initMap(itineraryId, initialCities);
+    </script>
+{% endblock %}

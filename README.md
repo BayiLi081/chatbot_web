@@ -1,6 +1,6 @@
 # PAI (Personal Assistant AI)
 
-A ChatGPT-style web page for your own [Ollama](https://ollama.com) models. It supports text and image chats, text-file attachments, chat categories with summaries, PDF projects and learning hubs whose answers cite the exact page, reusable skills, a writing library that teaches the model your style, and a local calendar, to-do list and notebook.
+A ChatGPT-style web page for your own [Ollama](https://ollama.com) models. It supports text and image chats, text-file attachments, chat categories with summaries, PDF projects and learning hubs whose answers cite the exact page, reusable skills, a writing library that teaches the model your style, Places, calendar, to-do list and notebook.
 
 The app and your data stay on your computer. The model runs on whatever Ollama server you point it at: the same machine, or a workstation reached through an SSH tunnel.
 
@@ -94,7 +94,11 @@ A skill is a `SKILL.md` file of instructions for one kind of task. With every me
 
 ### Library
 
-**Library** in the sidebar shows every image and text file attached in any chat, and every project's papers. Click an item to open it, or its chat title to go to that chat; **✕** removes an attachment from its chat for good. See [MANUAL.md section 10](MANUAL.md#10-library).
+Open **Learning hubs → Library** to organize chat images, text attachments and project papers with Zotero-style collections and subcollections. Use **Add PDF** to upload a PDF directly into the selected collection (or choose another destination in the dialog), up to 50 MB. **Extract paper metadata with AI** is enabled by default: it reads only the uploaded PDF’s opening text pages to fill missing title, authors, year, publication and DOI. Turn it off for a local-only upload. In item details, use **Fill missing metadata with AI** to retry or process an existing Library PDF, and expand **AI extraction evidence** to check quotes and page numbers. Review AI results; existing details are preserved and unsupported fields remain blank. To use a Library PDF in a learning hub or project, choose **Add from Library**, filter by collection or search, select the PDF and click **Add**. New Library PDFs then run the normal AI document processing; collection names, tags and item details stay out of AI inputs. File an item in several collections, drag selected rows onto a collection, add tags in bulk, and filter by type, tags or text. **Unfiled Items** and **Starred** help manage reading lists. Select a title to edit its local title, author, year, publication, DOI and notes, or open the original file and source. Removing a collection keeps its files. Organization is saved in `DATA_DIR/library.json` and never calls AI. See [MANUAL.md section 10](MANUAL.md#10-library).
+
+### Places
+
+Open **Places** in the sidebar to save global map pins with visit dates, activities and impressions, independently of your trips. Click the map or add a place by coordinates; select a saved place to edit or delete it. Below the map, create multi-city itineraries and plan activities, transport and accommodation. Places and trips are stored locally in `DATA_DIR/travel.sqlite3`. Location searches go to OpenStreetMap Nominatim and map tiles to Esri; place notes are not sent to these providers or to AI. **Inspire Me** sends only the selected city name to PAI's configured Ollama model after you click it. See [MANUAL.md section 4](MANUAL.md#4-chatting).
 
 ### Calendar
 
@@ -124,6 +128,8 @@ Dated to-dos also appear in Calendar as all-day markers: **yellow** for the star
 
 Open **Notes** in the sidebar for pages organised as in OneNote: **projects** hold **sections**, and sections hold **pages**. Quick drafts go under **To be classified** until you file them. Pages are written in Markdown and save as you type; **Preview** shows them formatted, and clicking the preview goes back to editing. To file or move a page, type a project, and optionally a section, into the breadcrumb above its title; existing note, to-do and PDF project names are suggested. As in OneNote, **New project** and **New section** start with an untitled page. The search box covers every page.
 
+**Project files:** open a page in a project and expand **Project files** to upload one or more files (up to 50 MB each). Every page in that project, across all sections, shares the same file list. Use **Cite** to insert a Markdown link at the cursor; **Preview** makes the link clickable: PDF citations open a popup PDF viewer with **Download** and **Close** controls; other files download. Closing the viewer, changing pages or leaving Notes releases the temporary preview, and locking a project closes its viewer. **Download** saves the original file. **Delete** removes it for the whole project and leaves existing citations as broken links. Files stay with their project if a page is moved or deleted; citations to the old project cannot be downloaded from a moved page. Use a new citation from the destination project's file list. Drafts must be filed in a project before uploading. Files are stored locally in `DATA_DIR/notes_files/`, with metadata in `DATA_DIR/notes_files.json`; include both when backing up. Project locks protect file listing, uploads, downloads and deletion, and file responses are not cached. Uploaded files are not encrypted on disk. **Ask** sends the selected notes' text, including any written citation labels/links, but never reads the uploaded files.
+
 **Protect project:** choose **Protect** under a project to set an optional password. Click a locked project to unlock it; use **Lock** to lock it again, or **Change password** / **Remove password** while unlocked. Leaving Notes, refreshing, or reopening the page locks protected projects again. Locked pages are excluded from search and rejected by the server API (HTTP 423). Passwords are saved as salted PBKDF2 hashes in `.env`; unlock keys stay in memory. This is a local project lock; note files themselves are not encrypted.
 
 **Export** on a page downloads it as a Markdown file named after its title. The file starts with YAML front matter giving the title, project, section, location, created, last-edited and export times, and source, so the page keeps its context in other tools or when you hand it to another AI.
@@ -135,6 +141,8 @@ Open **Notes** in the sidebar for pages organised as in OneNote: **projects** ho
 Notes are stored in `DATA_DIR/notes.json` and go to the model only through Ask. Run `python test_notes.py` and `node test_notes.js` to check them.
 
 ### Writing library
+
+Click **Chat in my writing style** to start a chat that follows your saved profile on every reply. The mode remains active when you reopen that chat; ordinary new chats keep their normal behavior. Generate a style profile first to enable this button.
 
 Open **Writing library** in the sidebar and add papers, theses or reports you wrote yourself (PDF, Word `.docx`, TXT, Markdown, LaTeX, HTML or EPUB). The chat model reads them with the bundled `writing-style-profile` skill and writes a style profile: voice, sentences, paragraphs, vocabulary, citation habits, signature moves with quotes, and what to avoid. The profile is shown on the page and rewritten whenever you add or remove a sample; **Update style profile** rewrites it after the model was unavailable or you changed the skill. The profile is written in the background: the page shows progress with a **Cancel** button and offers to try again if the model fails. Your samples are saved either way.
 

@@ -1,0 +1,995 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Itinerary Details - {{ itinerary.name }}{% endblock %}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+        crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+        crossorigin=""></script>
+{% endblock %}
+
+{% block content %}
+    <section class="page-header">
+        <div class="page-header__top">
+            <p><a href="{% url 'itinerary_app:itinerary_list' %}">Back to Itinerary List</a></p>
+            <div class="page-header__actions no-print">
+                <a href="{% url 'itinerary_app:itinerary_print_preview' itinerary.pk %}" class="button button--secondary">Print Preview</a>
+                {% if itinerary.status == 'task_planning' %}
+                    <form method="post" action="{% url 'itinerary_app:set_itinerary_status' itinerary.pk 'city_planning' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="button--secondary">Back to City Planning</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+        <h1>{{ itinerary.name }}</h1>
+        <p><span class="status-pill">{{ itinerary.get_status_display }}</span></p>
+    </section>
+
+    <div class="detail-layout">
+        <div class="detail-main">
+            <section class="content-band">
+                <div class="trip-info__header">
+                    <div>
+                        <h2>Trip Plan</h2>
+                        <p class="cost-total">Estimated total cost: <span data-total-cost>{{ total_estimated_cost|floatformat:2 }}</span></p>
+                        <p class="meta">Task and accommodation estimates are included in the total.</p>
+                    </div>
+                </div>
+
+                <div class="trip-info-grid">
+                    <div class="trip-info-item">
+                        <p class="section-label">Trip Name</p>
+                        <p>{{ itinerary.name }}</p>
+                    </div>
+                    <div class="trip-info-item">
+                        <p class="section-label">Travel Dates</p>
+                        <p>{{ itinerary.travel_dates|default:"Add the travel dates." }}</p>
+                    </div>
+                    <div class="trip-info-item">
+                        <p class="section-label">Travelers</p>
+                        <p>{{ itinerary.travelers|default:"Add the traveler details." }}</p>
+                    </div>
+                    <div class="trip-info-item trip-info-item--wide">
+                        <p class="section-label">Overview</p>
+                        <p>{{ itinerary.overview|default:"Add the trip overview, pace, and key notes."|linebreaksbr }}</p>
+                    </div>
+                </div>
+
+                <details class="trip-info-editor no-print">
+                    <summary>Edit basic trip information</summary>
+                    <form method="post" action="{% url 'itinerary_app:update_itinerary' itinerary.pk %}">
+                        {% csrf_token %}
+                        <div class="form-grid">
+                            <div class="form-row">
+                                <label for="{{ trip_info_form.name.id_for_label }}">{{ trip_info_form.name.label }}</label>
+                                {{ trip_info_form.name }}
+                            </div>
+                            <div class="form-row">
+                                <label for="{{ trip_info_form.travel_dates.id_for_label }}">{{ trip_info_form.travel_dates.label }}</label>
+                                {{ trip_info_form.travel_dates }}
+                            </div>
+                            <div class="form-row">
+                                <label for="{{ trip_info_form.travelers.id_for_label }}">{{ trip_info_form.travelers.label }}</label>
+                                {{ trip_info_form.travelers }}
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <label for="{{ trip_info_form.overview.id_for_label }}">{{ trip_info_form.overview.label }}</label>
+                            {{ trip_info_form.overview }}
+                        </div>
+                        <button type="submit" class="button--small">Save Trip Information</button>
+                    </form>
+                </details>
+
+                {% if cities %}
+                    <p>{{ cities|length }} city{{ cities|length|pluralize }} ready for daily planning.</p>
+                    <ul class="meta">
+                        {% for city in cities %}
+                            <li>{{ city.name }} - {{ city.days_spent }} day{{ city.days_spent|pluralize }}</li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>Add the first city to start building the route.</p>
+                {% endif %}
+            </section>
+
+            <section class="city-list" aria-label="Daily itinerary">
+                {% if cities %}
+                    {% for city in cities %}
+                        <article class="city-block" data-city-id="{{ city.pk }}">
+                            <div class="city-block__header">
+                                <div>
+                                    <h2>{{ city.name }}</h2>
+                                    <p class="meta">{{ city.days_spent }} day{{ city.days_spent|pluralize }}</p>
+                                </div>
+                                <div class="city-block__actions" aria-label="Reorder {{ city.name }}">
+                                    <button type="button" class="button--secondary button--small inspire-city-button" data-city-input="id_city_name_{{ city.pk }}" data-city-id="{{ city.pk }}">Inspire Me</button>
+                                    {% if not forloop.first %}
+                                        <form method="post" action="{% url 'itinerary_app:move_city' itinerary.pk city.pk 'up' %}">
+                                            {% csrf_token %}
+                                            <button type="submit" class="button--secondary button--small">Move Up</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if not forloop.last %}
+                                        <form method="post" action="{% url 'itinerary_app:move_city' itinerary.pk city.pk 'down' %}">
+                                            {% csrf_token %}
+                                            <button type="submit" class="button--secondary button--small">Move Down</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <details class="city-editor">
+                                <summary>Edit city stay</summary>
+                                <form method="post" action="{% url 'itinerary_app:update_city' itinerary.pk city.pk %}">
+                                    {% csrf_token %}
+                                    <div class="form-grid">
+                                        <div class="form-row">
+                                            <label for="id_city_name_{{ city.pk }}">City</label>
+                                            <input type="text" id="id_city_name_{{ city.pk }}" name="name" value="{{ city.name }}" maxlength="100" required>
+                                        </div>
+                                        <div class="form-row">
+                                            <label for="id_city_days_spent_{{ city.pk }}">Days Staying</label>
+                                            <input type="number" id="id_city_days_spent_{{ city.pk }}" name="days_spent" value="{{ city.days_spent }}" min="1" required>
+                                            <p class="field-help">Days with tasks or accommodation must be cleared before they can be removed.</p>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="button--small">Save City</button>
+                                </form>
+                            </details>
+
+                            <section class="candidate-task-panel no-print">
+                                <div class="candidate-task-panel__header">
+                                    <div>
+                                        <h3>Candidate Tasks</h3>
+                                        <p class="meta">Save ideas for {{ city.name }} before choosing the exact day.</p>
+                                    </div>
+                                </div>
+
+                                {% if city.candidate_tasks.all %}
+                                    <ul id="candidate-tasks-{{ city.pk }}" class="candidate-task-list">
+                                        {% for candidate in city.candidate_tasks.all %}
+                                            <li class="candidate-task-item">
+                                                <div class="candidate-task-item__top">
+                                                    <div class="candidate-task-copy">
+                                                        <p class="task-type">{{ candidate.get_task_type_display }}</p>
+                                                        <p class="task-title"><a href="https://www.google.com/maps/search/?api=1&query={{ candidate.name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ candidate.name }}</a></p>
+                                                        {% if candidate.estimated_cost is not None %}
+                                                            <p class="task-detail-line">Estimated cost: {{ candidate.estimated_cost|floatformat:2 }}</p>
+                                                        {% endif %}
+                                                        {% if candidate.task_type == 'transport' %}
+                                                            {% if candidate.mode %}<p class="task-detail-line">Mode: {{ candidate.get_mode_display }}</p>{% endif %}
+                                                            {% if candidate.transportation_mode_id %}<p class="task-detail-line">Transportation mode ID: {{ candidate.transportation_mode_id }}</p>{% endif %}
+                                                            {% if candidate.start_location_name %}<p class="task-detail-line">Start: <a href="https://www.google.com/maps/search/?api=1&query={{ candidate.start_location_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ candidate.start_location_name }}</a></p>{% endif %}
+                                                            {% if candidate.end_location_name %}<p class="task-detail-line">End: <a href="https://www.google.com/maps/search/?api=1&query={{ candidate.end_location_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ candidate.end_location_name }}</a></p>{% endif %}
+                                                            {% if candidate.departure_time %}<p class="task-detail-line">Departure: {{ candidate.departure_time|time:'H:i' }}</p>{% endif %}
+                                                            {% if candidate.arrival_time %}<p class="task-detail-line">Arrival: {{ candidate.arrival_time|time:'H:i' }}</p>{% endif %}
+                                                            {% if candidate.has_transport_coordinates %}
+                                                                <p class="coords">From {{ candidate.start_latitude }}, {{ candidate.start_longitude }} to {{ candidate.end_latitude }}, {{ candidate.end_longitude }}</p>
+                                                            {% endif %}
+                                                        {% else %}
+                                                            {% if candidate.has_place_coordinates %}
+                                                                <p class="coords">{{ candidate.latitude }}, {{ candidate.longitude }}</p>
+                                                            {% endif %}
+                                                            {% if candidate.address %}
+                                                                <p class="coords">{{ candidate.address|linebreaksbr }}</p>
+                                                            {% endif %}
+                                                        {% endif %}
+                                                        {% if candidate.description %}<p>{{ candidate.description|linebreaksbr }}</p>{% endif %}
+                                                    </div>
+                                                    <div class="candidate-task-actions">
+                                                        <form method="post" action="{% url 'itinerary_app:delete_candidate_task' itinerary.pk candidate.pk %}">
+                                                            {% csrf_token %}
+                                                            <button type="submit" class="button--danger button--small" onclick="return confirm('Remove this candidate task?');">Remove</button>
+                                                        </form>
+                                                    </div>
+                                                </div>
+
+                                                <details class="candidate-task-editor">
+                                                    <summary>Edit candidate</summary>
+                                                    {% if candidate.task_type == 'transport' %}
+                                                        <form class="candidate-entry-form transport-task-form" method="post" action="{% url 'itinerary_app:update_candidate_task' itinerary.pk candidate.pk %}">
+                                                            {% csrf_token %}
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_name_{{ candidate.pk }}">Candidate Name</label>
+                                                                    <input type="text" id="id_edit_candidate_transport_name_{{ candidate.pk }}" name="name" value="{{ candidate.name }}" required>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_mode_{{ candidate.pk }}">Mode</label>
+                                                                    <select id="id_edit_candidate_transport_mode_{{ candidate.pk }}" name="mode">
+                                                                        <option value="" {% if not candidate.mode %}selected{% endif %}>Choose a mode later</option>
+                                                                        {% for value, label in transportation_mode_choices %}
+                                                                            <option value="{{ value }}" {% if candidate.mode == value %}selected{% endif %}>{{ label }}</option>
+                                                                        {% endfor %}
+                                                                    </select>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transportation_mode_id_{{ candidate.pk }}">Transportation Mode ID</label>
+                                                                    <input type="text" id="id_edit_candidate_transportation_mode_id_{{ candidate.pk }}" name="transportation_mode_id" value="{{ candidate.transportation_mode_id }}" placeholder="Flight no., coach no., train no.">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_description_{{ candidate.pk }}">Notes</label>
+                                                                    <textarea id="id_edit_candidate_transport_description_{{ candidate.pk }}" name="description" rows="2">{{ candidate.description }}</textarea>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_estimated_cost_{{ candidate.pk }}">Estimated Cost</label>
+                                                                    <input type="number" id="id_edit_candidate_transport_estimated_cost_{{ candidate.pk }}" name="estimated_cost" value="{{ candidate.estimated_cost|default_if_none:'' }}" min="0" step="0.01" placeholder="0.00">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_departure_time_{{ candidate.pk }}">Departure Time</label>
+                                                                    <input type="time" id="id_edit_candidate_transport_departure_time_{{ candidate.pk }}" name="departure_time" value="{{ candidate.departure_time|time:'H:i' }}">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_arrival_time_{{ candidate.pk }}">Arrival Time</label>
+                                                                    <input type="time" id="id_edit_candidate_transport_arrival_time_{{ candidate.pk }}" name="arrival_time" value="{{ candidate.arrival_time|time:'H:i' }}">
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_start_location_name_{{ candidate.pk }}">Start Location Name</label>
+                                                                    <input type="text" id="id_edit_candidate_transport_start_location_name_{{ candidate.pk }}" name="start_location_name" value="{{ candidate.start_location_name }}">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_transport_end_location_name_{{ candidate.pk }}">End Location Name</label>
+                                                                    <input type="text" id="id_edit_candidate_transport_end_location_name_{{ candidate.pk }}" name="end_location_name" value="{{ candidate.end_location_name }}">
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_edit_candidate_transport_start_latitude_{{ candidate.pk }}" name="start_latitude" value="{{ candidate.start_latitude|default_if_none:'' }}">
+                                                                <input type="hidden" id="id_edit_candidate_transport_start_longitude_{{ candidate.pk }}" name="start_longitude" value="{{ candidate.start_longitude|default_if_none:'' }}">
+                                                                <input type="hidden" id="id_edit_candidate_transport_end_latitude_{{ candidate.pk }}" name="end_latitude" value="{{ candidate.end_latitude|default_if_none:'' }}">
+                                                                <input type="hidden" id="id_edit_candidate_transport_end_longitude_{{ candidate.pk }}" name="end_longitude" value="{{ candidate.end_longitude|default_if_none:'' }}">
+                                                            </div>
+                                                            <div class="status-actions">
+                                                                <button type="button" class="pick-transport-point" data-transport-point="start">Pick Start on Map</button>
+                                                                <button type="button" class="pick-transport-point" data-transport-point="end">Pick End on Map</button>
+                                                                <p class="field-help transport-location-status">Choose start, then end, and double-click the map for each point.</p>
+                                                            </div>
+                                                            <button type="submit" class="button--small">Save Candidate</button>
+                                                        </form>
+                                                    {% else %}
+                                                        <form class="candidate-entry-form place-task-form" data-place-type="{{ candidate.task_type }}" method="post" action="{% url 'itinerary_app:update_candidate_task' itinerary.pk candidate.pk %}">
+                                                            {% csrf_token %}
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_{{ candidate.task_type }}_name_{{ candidate.pk }}">Name</label>
+                                                                    <input type="text" id="id_edit_candidate_{{ candidate.task_type }}_name_{{ candidate.pk }}" name="name" value="{{ candidate.name }}" required>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_{{ candidate.task_type }}_description_{{ candidate.pk }}">Notes</label>
+                                                                    <textarea id="id_edit_candidate_{{ candidate.task_type }}_description_{{ candidate.pk }}" name="description" rows="2">{{ candidate.description }}</textarea>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_edit_candidate_{{ candidate.task_type }}_estimated_cost_{{ candidate.pk }}">Estimated Cost</label>
+                                                                    <input type="number" id="id_edit_candidate_{{ candidate.task_type }}_estimated_cost_{{ candidate.pk }}" name="estimated_cost" value="{{ candidate.estimated_cost|default_if_none:'' }}" min="0" step="0.01" placeholder="0.00">
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_edit_candidate_{{ candidate.task_type }}_latitude_{{ candidate.pk }}" name="latitude" value="{{ candidate.latitude|default_if_none:'' }}">
+                                                                <input type="hidden" id="id_edit_candidate_{{ candidate.task_type }}_longitude_{{ candidate.pk }}" name="longitude" value="{{ candidate.longitude|default_if_none:'' }}">
+                                                            </div>
+                                                            <div class="form-row">
+                                                                <label for="id_edit_candidate_{{ candidate.task_type }}_address_{{ candidate.pk }}">Address</label>
+                                                                <textarea id="id_edit_candidate_{{ candidate.task_type }}_address_{{ candidate.pk }}" name="address" rows="2">{{ candidate.address }}</textarea>
+                                                            </div>
+                                                            <div class="search-row">
+                                                                <div>
+                                                                    <label for="edit_candidate_{{ candidate.task_type }}_search_query_{{ candidate.pk }}">Location</label>
+                                                                    <input type="text" id="edit_candidate_{{ candidate.task_type }}_search_query_{{ candidate.pk }}" class="location-search-input" placeholder="Search for a place">
+                                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or edit coordinates manually.</p>
+                                                                </div>
+                                                                <button type="button" class="location-search-button">Search Location</button>
+                                                            </div>
+                                                            <div class="search-results"></div>
+                                                            <button type="submit" class="button--small">Save Candidate</button>
+                                                        </form>
+                                                    {% endif %}
+                                                </details>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <p class="meta">No candidate tasks saved for this city yet.</p>
+                                {% endif %}
+
+                                <details class="candidate-task-adder">
+                                    <summary>Add candidate task</summary>
+                                    <div class="selector-grid">
+                                        <div class="form-row">
+                                            <label for="id_candidate_task_type_selector_{{ city.pk }}">Candidate Type</label>
+                                            <select id="id_candidate_task_type_selector_{{ city.pk }}" class="candidate-task-type-selector">
+                                                <option value="spot">Tourist Spot</option>
+                                                <option value="fb">Food & Beverage</option>
+                                                <option value="transport">Transportation</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="candidate-form" data-task-type="spot">
+                                        <form class="candidate-entry-form place-task-form" data-place-type="spot" method="post" action="{% url 'itinerary_app:add_candidate_task' itinerary.pk city.pk 'spot' %}">
+                                            {% csrf_token %}
+                                            <div class="form-grid">
+                                                <div class="form-row">
+                                                    <label for="id_candidate_spot_name_{{ city.pk }}">Name</label>
+                                                    <input type="text" id="id_candidate_spot_name_{{ city.pk }}" name="name" required>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_spot_description_{{ city.pk }}">Notes</label>
+                                                    <textarea id="id_candidate_spot_description_{{ city.pk }}" name="description" rows="2"></textarea>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_spot_estimated_cost_{{ city.pk }}">Estimated Cost</label>
+                                                    <input type="number" id="id_candidate_spot_estimated_cost_{{ city.pk }}" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+                                                </div>
+                                            </div>
+                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_candidate_spot_latitude_{{ city.pk }}" name="latitude" value="">
+                                                                <input type="hidden" id="id_candidate_spot_longitude_{{ city.pk }}" name="longitude" value="">
+                                            </div>
+                                            <div class="form-row">
+                                                <label for="id_candidate_spot_address_{{ city.pk }}">Address</label>
+                                                <textarea id="id_candidate_spot_address_{{ city.pk }}" name="address" rows="2"></textarea>
+                                            </div>
+                                            <div class="search-row">
+                                                <div>
+                                                    <label for="candidate_spot_search_query_{{ city.pk }}">Location</label>
+                                                    <input type="text" id="candidate_spot_search_query_{{ city.pk }}" class="location-search-input" placeholder="Merlion Park Singapore">
+                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or enter coordinates manually.</p>
+                                                </div>
+                                                <button type="button" class="location-search-button">Search Location</button>
+                                            </div>
+                                            <div class="search-results"></div>
+                                            <button type="submit" class="button--small">Add Candidate</button>
+                                        </form>
+                                    </div>
+
+                                    <div class="candidate-form" data-task-type="fb" hidden>
+                                        <form class="candidate-entry-form place-task-form" data-place-type="fb" method="post" action="{% url 'itinerary_app:add_candidate_task' itinerary.pk city.pk 'fb' %}">
+                                            {% csrf_token %}
+                                            <div class="form-grid">
+                                                <div class="form-row">
+                                                    <label for="id_candidate_fb_name_{{ city.pk }}">Name</label>
+                                                    <input type="text" id="id_candidate_fb_name_{{ city.pk }}" name="name" required>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_fb_description_{{ city.pk }}">Notes</label>
+                                                    <textarea id="id_candidate_fb_description_{{ city.pk }}" name="description" rows="2"></textarea>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_fb_estimated_cost_{{ city.pk }}">Estimated Cost</label>
+                                                    <input type="number" id="id_candidate_fb_estimated_cost_{{ city.pk }}" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+                                                </div>
+                                            </div>
+                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_candidate_fb_latitude_{{ city.pk }}" name="latitude" value="">
+                                                                <input type="hidden" id="id_candidate_fb_longitude_{{ city.pk }}" name="longitude" value="">
+                                            </div>
+                                            <div class="form-row">
+                                                <label for="id_candidate_fb_address_{{ city.pk }}">Address</label>
+                                                <textarea id="id_candidate_fb_address_{{ city.pk }}" name="address" rows="2"></textarea>
+                                            </div>
+                                            <div class="search-row">
+                                                <div>
+                                                    <label for="candidate_fb_search_query_{{ city.pk }}">Location</label>
+                                                    <input type="text" id="candidate_fb_search_query_{{ city.pk }}" class="location-search-input" placeholder="Maxwell Food Centre Singapore">
+                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or enter coordinates manually.</p>
+                                                </div>
+                                                <button type="button" class="location-search-button">Search Location</button>
+                                            </div>
+                                            <div class="search-results"></div>
+                                            <button type="submit" class="button--small">Add Candidate</button>
+                                        </form>
+                                    </div>
+
+                                    <div class="candidate-form" data-task-type="transport" hidden>
+                                        <form class="candidate-entry-form transport-task-form" method="post" action="{% url 'itinerary_app:add_candidate_task' itinerary.pk city.pk 'transport' %}">
+                                            {% csrf_token %}
+                                            <div class="form-grid">
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_name_{{ city.pk }}">Candidate Name</label>
+                                                    <input type="text" id="id_candidate_transport_name_{{ city.pk }}" name="name" placeholder="Airport transfer, train to next area" required>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_mode_{{ city.pk }}">Mode</label>
+                                                    <select id="id_candidate_transport_mode_{{ city.pk }}" name="mode">
+                                                        <option value="" selected>Choose a mode later</option>
+                                                        {% for value, label in transportation_mode_choices %}
+                                                            <option value="{{ value }}">{{ label }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transportation_mode_id_{{ city.pk }}">Transportation Mode ID</label>
+                                                    <input type="text" id="id_candidate_transportation_mode_id_{{ city.pk }}" name="transportation_mode_id" placeholder="Flight no., coach no., train no.">
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_description_{{ city.pk }}">Notes</label>
+                                                    <textarea id="id_candidate_transport_description_{{ city.pk }}" name="description" rows="2"></textarea>
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_estimated_cost_{{ city.pk }}">Estimated Cost</label>
+                                                    <input type="number" id="id_candidate_transport_estimated_cost_{{ city.pk }}" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_departure_time_{{ city.pk }}">Departure Time</label>
+                                                    <input type="time" id="id_candidate_transport_departure_time_{{ city.pk }}" name="departure_time">
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_arrival_time_{{ city.pk }}">Arrival Time</label>
+                                                    <input type="time" id="id_candidate_transport_arrival_time_{{ city.pk }}" name="arrival_time">
+                                                </div>
+                                            </div>
+                                            <div class="form-grid">
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_start_location_name_{{ city.pk }}">Start Location Name</label>
+                                                    <input type="text" id="id_candidate_transport_start_location_name_{{ city.pk }}" name="start_location_name">
+                                                </div>
+                                                <div class="form-row">
+                                                    <label for="id_candidate_transport_end_location_name_{{ city.pk }}">End Location Name</label>
+                                                    <input type="text" id="id_candidate_transport_end_location_name_{{ city.pk }}" name="end_location_name">
+                                                </div>
+                                            </div>
+                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_candidate_transport_start_latitude_{{ city.pk }}" name="start_latitude" value="">
+                                                                <input type="hidden" id="id_candidate_transport_start_longitude_{{ city.pk }}" name="start_longitude" value="">
+                                                                <input type="hidden" id="id_candidate_transport_end_latitude_{{ city.pk }}" name="end_latitude" value="">
+                                                                <input type="hidden" id="id_candidate_transport_end_longitude_{{ city.pk }}" name="end_longitude" value="">
+                                            </div>
+                                            <div class="status-actions">
+                                                <button type="button" class="pick-transport-point" data-transport-point="start">Pick Start on Map</button>
+                                                <button type="button" class="pick-transport-point" data-transport-point="end">Pick End on Map</button>
+                                                <p class="field-help transport-location-status">Choose start, then end, and double-click the map for each point.</p>
+                                            </div>
+                                            <button type="submit" class="button--small">Add Candidate</button>
+                                        </form>
+                                    </div>
+                                </details>
+                            </section>
+
+                            <div class="day-list">
+                                {% for day in city.days.all %}
+                                    <section class="day-block" data-day-id="{{ day.pk }}">
+                                        <h4>Day {{ day.day_number }}</h4>
+                                        <div>
+                                            <div class="night-info">
+                                                <div class="night-info__summary">
+                                                    <p class="section-label">Accommodation</p>
+                                                    {% if day.has_accommodation_details %}
+                                                        <p class="task-title">
+                                                            {% if day.accommodation_name %}
+                                                                <a href="https://www.google.com/maps/search/?api=1&query={{ day.accommodation_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ day.accommodation_name }}</a>
+                                                            {% else %}
+                                                                Overnight stay
+                                                            {% endif %}
+                                                        </p>
+                                                        {% if day.accommodation_price is not None %}
+                                                            <p class="task-detail-line">Price for the day: {{ day.accommodation_price|floatformat:2 }}</p>
+                                                        {% endif %}
+                                                        {% if day.accommodation_address %}
+                                                            <p class="coords">{{ day.accommodation_address|linebreaksbr }}</p>
+                                                        {% endif %}
+                                                        {% if day.accommodation_notes %}
+                                                            <p>{{ day.accommodation_notes|linebreaksbr }}</p>
+                                                        {% endif %}
+                                                    {% else %}
+                                                        <p class="meta">No accommodation added for this night.</p>
+                                                    {% endif %}
+                                                </div>
+                                                <details class="night-info__editor no-print">
+                                                    <summary>{% if day.has_accommodation_details %}Edit accommodation{% else %}Add accommodation{% endif %}</summary>
+                                                    <form class="place-task-form" data-place-type="accommodation" method="post" action="{% url 'itinerary_app:update_accommodation' itinerary.pk day.pk %}">
+                                                        {% csrf_token %}
+                                                        <div class="form-grid">
+                                                            <div class="form-row">
+                                                                <label for="id_accommodation_name_{{ day.pk }}">Accommodation</label>
+                                                                <input type="text" id="id_accommodation_name_{{ day.pk }}" name="accommodation_name" value="{{ day.accommodation_name }}" placeholder="Hotel, hostel, apartment, or area">
+                                                            </div>
+                                                            <div class="form-row">
+                                                                <label for="id_accommodation_address_{{ day.pk }}">Address</label>
+                                                                <textarea id="id_accommodation_address_{{ day.pk }}" name="accommodation_address" rows="2" placeholder="Street address or booking reference">{{ day.accommodation_address }}</textarea>
+                                                            </div>
+                                                            <div class="form-row">
+                                                                <label for="id_accommodation_price_{{ day.pk }}">Price for the day</label>
+                                                                <input type="number" id="id_accommodation_price_{{ day.pk }}" name="accommodation_price" value="{{ day.accommodation_price|default_if_none:'' }}" min="0" step="0.01" placeholder="0.00">
+                                                            </div>
+                                                                <input type="hidden" id="id_accommodation_latitude_{{ day.pk }}" name="accommodation_latitude" value="{{ day.accommodation_latitude|default_if_none:'' }}">
+                                                                <input type="hidden" id="id_accommodation_longitude_{{ day.pk }}" name="accommodation_longitude" value="{{ day.accommodation_longitude|default_if_none:'' }}">
+                                                        </div>
+                                                        <div class="form-row">
+                                                            <label for="id_accommodation_notes_{{ day.pk }}">Notes</label>
+                                                            <textarea id="id_accommodation_notes_{{ day.pk }}" name="accommodation_notes" rows="2" placeholder="Check-in time, room details, contact info">{{ day.accommodation_notes }}</textarea>
+                                                        </div>
+                                                        <div class="search-row">
+                                                            <div>
+                                                                <label for="accommodation_search_query_{{ day.pk }}">Location</label>
+                                                                <input type="text" id="accommodation_search_query_{{ day.pk }}" class="location-search-input" placeholder="Search accommodation">
+                                                                <p class="field-help location-status">Search for a place, choose a result, double-click the map, or enter coordinates manually.</p>
+                                                            </div>
+                                                            <button type="button" class="location-search-button">Search Location</button>
+                                                        </div>
+                                                        <div class="search-results"></div>
+                                                        <button type="submit" class="button--small">Save Accommodation</button>
+                                                    </form>
+                                                </details>
+                                            </div>
+
+                                            {% if itinerary.status == 'task_planning' %}
+                                                <details class="day-task-adder no-print">
+                                                    <summary>Add task</summary>
+                                                    <div class="selector-grid">
+                                                        <div class="form-row">
+                                                            <label for="id_task_type_selector_{{ day.pk }}">Task Type</label>
+                                                            <select id="id_task_type_selector_{{ day.pk }}" class="day-task-type-selector">
+                                                                <option value="spot">Tourist Spot</option>
+                                                                <option value="fb">Food & Beverage</option>
+                                                                <option value="transport">Transportation</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="form-row candidate-task-select-row">
+                                                            <label for="id_candidate_task_selector_{{ day.pk }}">Use Candidate</label>
+                                                            <select id="id_candidate_task_selector_{{ day.pk }}" class="candidate-task-selector" data-city-id="{{ city.pk }}">
+                                                                <option value="">Start with empty fields</option>
+                                                            </select>
+                                                            <p class="field-help candidate-prefill-status">Choose a saved {{ city.name }} candidate to prefill this task.</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="task-form" data-task-type="spot">
+                                                        <form class="task-entry-form place-task-form" data-place-type="spot" method="post" action="{% url 'itinerary_app:add_task' itinerary.pk 'spot' %}">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="day" class="selected-day-input" value="{{ day.pk }}">
+                                                            <input type="hidden" name="candidate_task" class="selected-candidate-input" value="">
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_spot_name_{{ day.pk }}">Name</label>
+                                                                    <input type="text" id="id_spot_name_{{ day.pk }}" name="name" required>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_spot_description_{{ day.pk }}">Description</label>
+                                                                    <textarea id="id_spot_description_{{ day.pk }}" name="description" rows="2"></textarea>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_spot_estimated_cost_{{ day.pk }}">Estimated Cost</label>
+                                                                    <input type="number" id="id_spot_estimated_cost_{{ day.pk }}" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_spot_latitude_{{ day.pk }}" name="latitude" value="">
+                                                                <input type="hidden" id="id_spot_longitude_{{ day.pk }}" name="longitude" value="">
+                                                            </div>
+                                                            <div class="form-row">
+                                                                <label for="id_spot_address_{{ day.pk }}">Address</label>
+                                                                <textarea id="id_spot_address_{{ day.pk }}" name="address" rows="2"></textarea>
+                                                            </div>
+                                                            <div class="search-row">
+                                                                <div>
+                                                                    <label for="spot_search_query_{{ day.pk }}">Location</label>
+                                                                    <input type="text" id="spot_search_query_{{ day.pk }}" class="location-search-input" placeholder="Merlion Park Singapore">
+                                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or enter coordinates manually.</p>
+                                                                </div>
+                                                                <button type="button" class="location-search-button">Search Location</button>
+                                                            </div>
+                                                            <div class="search-results"></div>
+                                                            <button type="submit">Add Tourist Spot</button>
+                                                        </form>
+                                                    </div>
+
+                                                    <div class="task-form" data-task-type="fb" hidden>
+                                                        <form class="task-entry-form place-task-form" data-place-type="fb" method="post" action="{% url 'itinerary_app:add_task' itinerary.pk 'fb' %}">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="day" class="selected-day-input" value="{{ day.pk }}">
+                                                            <input type="hidden" name="candidate_task" class="selected-candidate-input" value="">
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_fb_name_{{ day.pk }}">Name</label>
+                                                                    <input type="text" id="id_fb_name_{{ day.pk }}" name="name" required>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_fb_description_{{ day.pk }}">Description</label>
+                                                                    <textarea id="id_fb_description_{{ day.pk }}" name="description" rows="2"></textarea>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_fb_estimated_cost_{{ day.pk }}">Estimated Cost</label>
+                                                                    <input type="number" id="id_fb_estimated_cost_{{ day.pk }}" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_fb_latitude_{{ day.pk }}" name="latitude" value="">
+                                                                <input type="hidden" id="id_fb_longitude_{{ day.pk }}" name="longitude" value="">
+                                                            </div>
+                                                            <div class="form-row">
+                                                                <label for="id_fb_address_{{ day.pk }}">Address</label>
+                                                                <textarea id="id_fb_address_{{ day.pk }}" name="address" rows="2"></textarea>
+                                                            </div>
+                                                            <div class="search-row">
+                                                                <div>
+                                                                    <label for="fb_search_query_{{ day.pk }}">Location</label>
+                                                                    <input type="text" id="fb_search_query_{{ day.pk }}" class="location-search-input" placeholder="Maxwell Food Centre Singapore">
+                                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or enter coordinates manually.</p>
+                                                                </div>
+                                                                <button type="button" class="location-search-button">Search Location</button>
+                                                            </div>
+                                                            <div class="search-results"></div>
+                                                            <button type="submit">Add Food & Beverage</button>
+                                                        </form>
+                                                    </div>
+
+                                                    <div class="task-form" data-task-type="transport" hidden>
+                                                        <form class="task-entry-form transport-task-form" method="post" action="{% url 'itinerary_app:add_task' itinerary.pk 'transport' %}">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="day" class="selected-day-input" value="{{ day.pk }}">
+                                                            <input type="hidden" name="candidate_task" class="selected-candidate-input" value="">
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_mode_{{ day.pk }}">Mode</label>
+                                                                    <select id="id_transport_mode_{{ day.pk }}" name="mode" required>
+                                                                        <option value="" selected disabled>Choose a mode</option>
+                                                                        {% for value, label in transportation_mode_choices %}
+                                                                            <option value="{{ value }}">{{ label }}</option>
+                                                                        {% endfor %}
+                                                                    </select>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_transportation_mode_id_{{ day.pk }}">Transportation Mode ID</label>
+                                                                    <input type="text" id="id_transportation_mode_id_{{ day.pk }}" name="transportation_mode_id" placeholder="Flight no., coach no., train no.">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_description_{{ day.pk }}">Description</label>
+                                                                    <textarea id="id_transport_description_{{ day.pk }}" name="description" rows="2"></textarea>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_estimated_cost_{{ day.pk }}">Estimated Cost</label>
+                                                                    <input type="number" id="id_transport_estimated_cost_{{ day.pk }}" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_departure_time_{{ day.pk }}">Departure Time</label>
+                                                                    <input type="time" id="id_transport_departure_time_{{ day.pk }}" name="departure_time">
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_arrival_time_{{ day.pk }}">Arrival Time</label>
+                                                                    <input type="time" id="id_transport_arrival_time_{{ day.pk }}" name="arrival_time">
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_start_location_name_{{ day.pk }}">Start Location Name</label>
+                                                                    <input type="text" id="id_transport_start_location_name_{{ day.pk }}" name="start_location_name" required>
+                                                                </div>
+                                                                <div class="form-row">
+                                                                    <label for="id_transport_end_location_name_{{ day.pk }}">End Location Name</label>
+                                                                    <input type="text" id="id_transport_end_location_name_{{ day.pk }}" name="end_location_name" required>
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_transport_start_latitude_{{ day.pk }}" name="start_latitude" value="">
+                                                                <input type="hidden" id="id_transport_start_longitude_{{ day.pk }}" name="start_longitude" value="">
+                                                                <input type="hidden" id="id_transport_end_latitude_{{ day.pk }}" name="end_latitude" value="">
+                                                                <input type="hidden" id="id_transport_end_longitude_{{ day.pk }}" name="end_longitude" value="">
+                                                            </div>
+                                                            <div class="status-actions">
+                                                                <button type="button" class="pick-transport-point" data-transport-point="start">Pick Start on Map</button>
+                                                                <button type="button" class="pick-transport-point" data-transport-point="end">Pick End on Map</button>
+                                                                <p class="field-help transport-location-status">Choose start, then end, and double-click the map for each point.</p>
+                                                            </div>
+                                                            <button type="submit">Add Transportation</button>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            {% endif %}
+
+                                            {% if day.tasks.all %}
+                                                <ul class="task-list">
+                                                    {% for task in day.tasks.all %}
+                                                        <li class="task-item">
+                                                            <div class="task-item__top">
+                                                                <p class="task-type">{{ task.get_task_type_display }}</p>
+                                                                <div class="task-action-group">
+                                                                    {% if itinerary.status == 'task_planning' %}
+                                                                        {% if not forloop.first %}
+                                                                            <form method="post" action="{% url 'itinerary_app:move_task' itinerary.pk task.pk 'up' %}">
+                                                                                {% csrf_token %}
+                                                                                <button type="submit" class="button--secondary button--small">Move Up</button>
+                                                                            </form>
+                                                                        {% endif %}
+                                                                        {% if not forloop.last %}
+                                                                            <form method="post" action="{% url 'itinerary_app:move_task' itinerary.pk task.pk 'down' %}">
+                                                                                {% csrf_token %}
+                                                                                <button type="submit" class="button--secondary button--small">Move Down</button>
+                                                                            </form>
+                                                                        {% endif %}
+                                                                    {% endif %}
+                                                                    <form class="inline-delete-form" method="post" action="{% url 'itinerary_app:delete_task' itinerary.pk task.pk %}">
+                                                                        {% csrf_token %}
+                                                                        <button type="submit" class="button--danger button--small" onclick="return confirm('Remove this task?');">Remove</button>
+                                                                    </form>
+                                                                </div>
+                                                            </div>
+
+                                                            {% if itinerary.status == 'task_planning' %}
+                                                                    <form class="task-day-move-form no-print" method="post" action="{% url 'itinerary_app:change_task_day' itinerary.pk task.pk %}">
+                                                                    {% csrf_token %}
+                                                                    <label for="id_task_day_{{ task.pk }}">Move to day</label>
+                                                                    <select id="id_task_day_{{ task.pk }}" name="target_day">
+                                                                        {% for city_day in city.days.all %}
+                                                                            <option value="{{ city_day.pk }}"{% if city_day.pk == day.pk %} selected{% endif %}>Day {{ city_day.day_number }}</option>
+                                                                        {% endfor %}
+                                                                    </select>
+                                                                    <button type="submit" class="button--small">Move</button>
+                                                                </form>
+                                                            {% endif %}
+
+                                                            {% if task.task_type == 'spot' %}
+                                                                {% with spot=task.touristspot %}
+                                                                    <div class="task-summary" data-task-summary>
+                                                                        <p class="task-title"><a href="https://www.google.com/maps/search/?api=1&query={{ spot.name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ spot.name }}</a></p>
+                                                                        {% if task.estimated_cost is not None %}<p class="task-detail-line">Estimated cost: {{ task.estimated_cost|floatformat:2 }}</p>{% endif %}
+                                                                        {% if spot.latitude and spot.longitude %}
+                                                                            <p class="coords">{{ spot.latitude }}, {{ spot.longitude }}</p>
+                                                                        {% endif %}
+                                                                        {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                                                                    </div>
+                                                                    <details class="task-editor no-print">
+                                                                        <summary>Edit task</summary>
+                                                                        <form class="task-entry-form place-task-form" data-place-type="spot" method="post" action="{% url 'itinerary_app:update_task' itinerary.pk task.pk %}">
+                                                                            {% csrf_token %}
+                                                                            <div class="form-grid">
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_spot_name_{{ task.pk }}">Name</label>
+                                                                                    <input type="text" id="id_edit_spot_name_{{ task.pk }}" name="name" value="{{ spot.name }}" required>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_spot_description_{{ task.pk }}">Description</label>
+                                                                                    <textarea id="id_edit_spot_description_{{ task.pk }}" name="description" rows="2">{{ task.description|default_if_none:"" }}</textarea>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_spot_estimated_cost_{{ task.pk }}">Estimated Cost</label>
+                                                                                    <input type="number" id="id_edit_spot_estimated_cost_{{ task.pk }}" name="estimated_cost" value="{{ task.estimated_cost|default_if_none:'' }}" min="0" step="0.01">
+                                                                                </div>
+                                                                            </div>
+                                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_edit_spot_latitude_{{ task.pk }}" name="latitude" value="{{ spot.latitude }}">
+                                                                <input type="hidden" id="id_edit_spot_longitude_{{ task.pk }}" name="longitude" value="{{ spot.longitude }}">
+                                                                            </div>
+                                                                            <div class="form-row">
+                                                                                <label for="id_edit_spot_address_{{ task.pk }}">Address</label>
+                                                                                <textarea id="id_edit_spot_address_{{ task.pk }}" name="address" rows="2">{{ spot.address|default_if_none:"" }}</textarea>
+                                                                            </div>
+                                                                            <div class="search-row">
+                                                                                <div>
+                                                                                    <label for="edit_spot_search_query_{{ task.pk }}">Location</label>
+                                                                                    <input type="text" id="edit_spot_search_query_{{ task.pk }}" class="location-search-input" placeholder="Search for a replacement place">
+                                                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or edit coordinates manually.</p>
+                                                                                </div>
+                                                                                <button type="button" class="location-search-button">Search Location</button>
+                                                                            </div>
+                                                                            <div class="search-results"></div>
+                                                                            <button type="submit" class="button--small">Save Task</button>
+                                                                        </form>
+                                                                    </details>
+                                                                {% endwith %}
+                                                            {% elif task.task_type == 'fb' %}
+                                                                {% with place=task.fandb %}
+                                                                    <div class="task-summary" data-task-summary>
+                                                                        <p class="task-title"><a href="https://www.google.com/maps/search/?api=1&query={{ place.name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ place.name }}</a></p>
+                                                                        {% if task.estimated_cost is not None %}<p class="task-detail-line">Estimated cost: {{ task.estimated_cost|floatformat:2 }}</p>{% endif %}
+                                                                        {% if place.latitude and place.longitude %}
+                                                                            <p class="coords">{{ place.latitude }}, {{ place.longitude }}</p>
+                                                                        {% endif %}
+                                                                        {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                                                                    </div>
+                                                                    <details class="task-editor no-print">
+                                                                        <summary>Edit task</summary>
+                                                                        <form class="task-entry-form place-task-form" data-place-type="fb" method="post" action="{% url 'itinerary_app:update_task' itinerary.pk task.pk %}">
+                                                                            {% csrf_token %}
+                                                                            <div class="form-grid">
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_fb_name_{{ task.pk }}">Name</label>
+                                                                                    <input type="text" id="id_edit_fb_name_{{ task.pk }}" name="name" value="{{ place.name }}" required>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_fb_description_{{ task.pk }}">Description</label>
+                                                                                    <textarea id="id_edit_fb_description_{{ task.pk }}" name="description" rows="2">{{ task.description|default_if_none:"" }}</textarea>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_fb_estimated_cost_{{ task.pk }}">Estimated Cost</label>
+                                                                                    <input type="number" id="id_edit_fb_estimated_cost_{{ task.pk }}" name="estimated_cost" value="{{ task.estimated_cost|default_if_none:'' }}" min="0" step="0.01">
+                                                                                </div>
+                                                                            </div>
+                                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_edit_fb_latitude_{{ task.pk }}" name="latitude" value="{{ place.latitude }}">
+                                                                <input type="hidden" id="id_edit_fb_longitude_{{ task.pk }}" name="longitude" value="{{ place.longitude }}">
+                                                                            </div>
+                                                                            <div class="form-row">
+                                                                                <label for="id_edit_fb_address_{{ task.pk }}">Address</label>
+                                                                                <textarea id="id_edit_fb_address_{{ task.pk }}" name="address" rows="2">{{ place.address|default_if_none:"" }}</textarea>
+                                                                            </div>
+                                                                            <div class="search-row">
+                                                                                <div>
+                                                                                    <label for="edit_fb_search_query_{{ task.pk }}">Location</label>
+                                                                                    <input type="text" id="edit_fb_search_query_{{ task.pk }}" class="location-search-input" placeholder="Search for a replacement place">
+                                                                                    <p class="field-help location-status">Search for a place, choose a result, double-click the map, or edit coordinates manually.</p>
+                                                                                </div>
+                                                                                <button type="button" class="location-search-button">Search Location</button>
+                                                                            </div>
+                                                                            <div class="search-results"></div>
+                                                                            <button type="submit" class="button--small">Save Task</button>
+                                                                        </form>
+                                                                    </details>
+                                                                {% endwith %}
+                                                            {% elif task.task_type == 'transport' %}
+                                                                {% with ride=task.transportation %}
+                                                                    <div class="task-summary" data-task-summary>
+                                                                        <p class="task-title">{{ ride.get_mode_display }}</p>
+                                                                        {% if ride.transportation_mode_id %}<p class="task-detail-line">Transportation mode ID: {{ ride.transportation_mode_id }}</p>{% endif %}
+                                                                        {% if ride.start_location_name %}<p class="task-detail-line">Start: <a href="https://www.google.com/maps/search/?api=1&query={{ ride.start_location_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ ride.start_location_name }}</a></p>{% endif %}
+                                                                        {% if ride.end_location_name %}<p class="task-detail-line">End: <a href="https://www.google.com/maps/search/?api=1&query={{ ride.end_location_name|urlencode }}" target="_blank" rel="noopener noreferrer">{{ ride.end_location_name }}</a></p>{% endif %}
+                                                                        {% if ride.departure_time %}<p class="task-detail-line">Departure: {{ ride.departure_time|time:'H:i' }}</p>{% endif %}
+                                                                        {% if ride.arrival_time %}<p class="task-detail-line">Arrival: {{ ride.arrival_time|time:'H:i' }}</p>{% endif %}
+                                                                        {% if task.estimated_cost is not None %}<p class="task-detail-line">Estimated cost: {{ task.estimated_cost|floatformat:2 }}</p>{% endif %}
+                                                                        {% if ride.start_latitude and ride.start_longitude and ride.end_latitude and ride.end_longitude %}
+                                                                            <p class="coords">From {{ ride.start_latitude }}, {{ ride.start_longitude }} to {{ ride.end_latitude }}, {{ ride.end_longitude }}</p>
+                                                                        {% endif %}
+                                                                        {% if task.description %}<p>{{ task.description }}</p>{% endif %}
+                                                                    </div>
+                                                                    <details class="task-editor no-print">
+                                                                        <summary>Edit task</summary>
+                                                                        <form class="task-entry-form transport-task-form" method="post" action="{% url 'itinerary_app:update_task' itinerary.pk task.pk %}">
+                                                                            {% csrf_token %}
+                                                                            <div class="form-grid">
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_mode_{{ task.pk }}">Mode</label>
+                                                                                    <select id="id_edit_transport_mode_{{ task.pk }}" name="mode" required>
+                                                                                        {% if ride.mode not in transportation_mode_values %}
+                                                                                            <option value="" selected disabled>Choose a mode</option>
+                                                                                        {% endif %}
+                                                                                        {% for value, label in transportation_mode_choices %}
+                                                                                            <option value="{{ value }}" {% if ride.mode == value %}selected{% endif %}>{{ label }}</option>
+                                                                                        {% endfor %}
+                                                                                    </select>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transportation_mode_id_{{ task.pk }}">Transportation Mode ID</label>
+                                                                                    <input type="text" id="id_edit_transportation_mode_id_{{ task.pk }}" name="transportation_mode_id" value="{{ ride.transportation_mode_id }}" placeholder="Flight no., coach no., train no.">
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_description_{{ task.pk }}">Description</label>
+                                                                                    <textarea id="id_edit_transport_description_{{ task.pk }}" name="description" rows="2">{{ task.description|default_if_none:"" }}</textarea>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_estimated_cost_{{ task.pk }}">Estimated Cost</label>
+                                                                                    <input type="number" id="id_edit_transport_estimated_cost_{{ task.pk }}" name="estimated_cost" value="{{ task.estimated_cost|default_if_none:'' }}" min="0" step="0.01">
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_departure_time_{{ task.pk }}">Departure Time</label>
+                                                                                    <input type="time" id="id_edit_transport_departure_time_{{ task.pk }}" name="departure_time" value="{{ ride.departure_time|time:'H:i' }}">
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_arrival_time_{{ task.pk }}">Arrival Time</label>
+                                                                                    <input type="time" id="id_edit_transport_arrival_time_{{ task.pk }}" name="arrival_time" value="{{ ride.arrival_time|time:'H:i' }}">
+                                                                                </div>
+                                                                            </div>
+                                                                            <div class="form-grid">
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_start_location_name_{{ task.pk }}">Start Location Name</label>
+                                                                                    <input type="text" id="id_edit_transport_start_location_name_{{ task.pk }}" name="start_location_name" value="{{ ride.start_location_name }}" required>
+                                                                                </div>
+                                                                                <div class="form-row">
+                                                                                    <label for="id_edit_transport_end_location_name_{{ task.pk }}">End Location Name</label>
+                                                                                    <input type="text" id="id_edit_transport_end_location_name_{{ task.pk }}" name="end_location_name" value="{{ ride.end_location_name }}" required>
+                                                                                </div>
+                                                                            </div>
+                                                                            <div class="form-grid">
+                                                                <input type="hidden" id="id_edit_transport_start_latitude_{{ task.pk }}" name="start_latitude" value="{{ ride.start_latitude }}">
+                                                                <input type="hidden" id="id_edit_transport_start_longitude_{{ task.pk }}" name="start_longitude" value="{{ ride.start_longitude }}">
+                                                                <input type="hidden" id="id_edit_transport_end_latitude_{{ task.pk }}" name="end_latitude" value="{{ ride.end_latitude }}">
+                                                                <input type="hidden" id="id_edit_transport_end_longitude_{{ task.pk }}" name="end_longitude" value="{{ ride.end_longitude }}">
+                                                                            </div>
+                                                                            <div class="status-actions">
+                                                                                <button type="button" class="pick-transport-point" data-transport-point="start">Pick Start on Map</button>
+                                                                                <button type="button" class="pick-transport-point" data-transport-point="end">Pick End on Map</button>
+                                                                                <p class="field-help transport-location-status">Choose start, then end, and double-click the map for each point.</p>
+                                                                            </div>
+                                                                            <button type="submit" class="button--small">Save Task</button>
+                                                                        </form>
+                                                                    </details>
+                                                                {% endwith %}
+                                                            {% endif %}
+                                                        </li>
+                                                    {% endfor %}
+                                                </ul>
+                                            {% else %}
+                                                <p class="meta">No tasks planned for this day yet.</p>
+                                            {% endif %}
+                                        </div>
+                                    </section>
+                                {% endfor %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                {% else %}
+                    <section class="empty-state">
+                        <h2>No cities yet</h2>
+                        <p>Add a city and the app will create its day slots automatically.</p>
+                    </section>
+                {% endif %}
+            </section>
+
+            {% if itinerary.status == 'city_planning' %}
+                <section class="planner-panel">
+                    {% if not cities %}
+                        <h2>Add Your First City</h2>
+                        <p>Set the city name and how many days you will stay there.</p>
+                    {% else %}
+                        <h2>Add Another City</h2>
+                        <p>Continue the route before moving into daily tasks.</p>
+                    {% endif %}
+
+                    <form method="post" action="{% url 'itinerary_app:add_city' itinerary.pk %}" class="no-print">
+                        {% csrf_token %}
+                        {{ city_form.non_field_errors }}
+                        <div class="form-grid">
+                            <div class="form-row">
+                                {{ city_form.name.errors }}
+                                <div class="field-label-row">
+                                    <label for="{{ city_form.name.id_for_label }}">{{ city_form.name.label }}</label>
+                                    <button type="button" class="button--secondary button--small inspire-city-button" data-city-input="{{ city_form.name.id_for_label }}">Inspire Me</button>
+                                </div>
+                                {{ city_form.name }}
+                            </div>
+                            <div class="form-row">
+                                {{ city_form.days_spent.errors }}
+                                {{ city_form.days_spent.label_tag }}
+                                {{ city_form.days_spent }}
+                            </div>
+                        </div>
+                        <button type="submit">Add City</button>
+                    </form>
+
+                    {% if cities %}
+                        <div class="status-actions no-print">
+                            <form method="post" action="{% url 'itinerary_app:set_itinerary_status' itinerary.pk 'task_planning' %}">
+                                {% csrf_token %}
+                                <button type="submit" class="button--warm">Proceed to Task Planning</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+        </div>
+
+        <aside class="detail-map detail-map--sidebar" aria-label="Pinned itinerary map">
+            <div id="mapid" aria-label="Itinerary map"></div>
+        </aside>
+    </div>
+
+    <div id="city-inspiration-modal" class="city-inspiration-modal no-print" hidden>
+        <div class="city-inspiration-modal__card" role="dialog" aria-modal="true" aria-labelledby="city-inspiration-title">
+            <div class="city-inspiration-modal__header">
+                <h3 id="city-inspiration-title">City Inspiration</h3>
+                <div class="city-inspiration-modal__header-actions">
+                    <button type="button" class="button button--small" data-save-inspiration>Save Selected to Candidate Tasks</button>
+                    <button type="button" class="button--secondary button--small" data-close-inspiration>Close</button>
+                </div>
+            </div>
+            <p class="meta" id="city-inspiration-subtitle"></p>
+            <ul id="city-inspiration-list" class="city-inspiration-list"></ul>
+        </div>
+    </div>
+
+    <script src="{% static 'itinerary_app/js/map.js' %}?v=inspire-city-1"></script>
+    <script>
+        const itineraryId = {{ itinerary.pk }};
+        const initialCities = JSON.parse('{{ cities_json|escapejs }}');
+        const initialCandidateTasks = JSON.parse('{{ candidate_tasks_json|escapejs }}');
+        const inspireCityUrl = "{% url 'itinerary_app:inspire_city' itinerary.pk %}";
+        const saveInspiredCandidatesUrlTemplate = "{% url 'itinerary_app:save_inspired_candidates' itinerary.pk 999999 %}";
+
+        initMap(itineraryId, initialCities, initialCandidateTasks, inspireCityUrl, saveInspiredCandidatesUrlTemplate);
+    </script>
+{% endblock %}
