@@ -141,8 +141,9 @@ with mock.patch('chat.ask', return_value='**Plan research** is first: deadline O
     assert ask.call_count == 1
     prompt_data = json.loads(ask.call_args.args[1])
     assert len(prompt_data['tasks']) == 2
-    assert all('progress' not in task for task in prompt_data['tasks'])
-    assert progress_marker not in ask.call_args.args[1]
+    # progress is now part of the briefing, so Regenerate reflects work recorded there
+    assert next(t for t in prompt_data['tasks'] if t['title'] == 'Plan research')['progress'] == progress_marker
+    assert 'progress' in ask.call_args.args[0] and daystreak_marker not in ask.call_args.args[1]
     send(url, {'title': 'Changed midweek'}, 'patch')
     assert send(summary_url, {'today': '2026-11-01'}).json() == cached
     assert ask.call_count == 1
@@ -155,7 +156,7 @@ with mock.patch('chat.ask', return_value='A new weekly review.') as ask:
     assert newer['week'] == '2026-11-02' and newer['text'] != cached['text']
     assert ask.call_count == 1
 # Manual refresh replaces this week's cache using the latest eligible tasks.
-send(url, {'title': 'Latest task for manual review'}, 'patch')
+send(url, {'title': 'Latest task for manual review', 'progress': 'old ' * 400 + 'NEWEST entry'}, 'patch')
 with mock.patch('chat.ask', return_value='Manually regenerated priorities.') as ask:
     manual = send(summary_url, {'today': '2026-11-03', 'regenerate': True})
     assert manual.status_code == 200
@@ -163,7 +164,8 @@ with mock.patch('chat.ask', return_value='Manually regenerated priorities.') as 
     assert refreshed['text'] == 'Manually regenerated priorities.'
     assert refreshed['nextRefresh'] == newer['nextRefresh']
     assert refreshed['week'] == newer['week']
-    assert any(t['title'] == 'Latest task for manual review' for t in json.loads(ask.call_args.args[1])['tasks'])
+    latest = next(t for t in json.loads(ask.call_args.args[1])['tasks'] if t['title'] == 'Latest task for manual review')
+    assert len(latest['progress']) == 1000 and latest['progress'].endswith('NEWEST entry')  # the newest end is kept
     assert send(summary_url, {'today': '2026-11-04'}).json() == refreshed
     assert ask.call_count == 1
 for failed_result in [OSError('offline'), '']:
@@ -187,7 +189,7 @@ with mock.patch('chat.ask') as ask:
 # Budgeted by context size, not task count: 150 valid tasks of maximum notes and checklists in Chinese (about 5 MB)
 # are shortlisted part by part, and every model call fits the configured context window with room for the reply.
 for i in range(150):
-    assert send('/api/todos', {'title': f'Big task {i}', 'notes': '研究' * 600, 'deadline': '2026-11-20',
+    assert send('/api/todos', {'title': f'Big task {i}', 'notes': '研究' * 600, 'progress': '进展' * 600 + '最新', 'deadline': '2026-11-20',
                                'checklist': [{'text': '笔记' * 250, 'done': False}] * 20}).status_code == 201
 calls = []
 def model(instructions, text, schema=None):

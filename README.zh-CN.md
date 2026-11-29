@@ -414,6 +414,7 @@ powershell -ExecutionPolicy Bypass -File build_windows.ps1
 - 在 To-do 最上方，由 AI 推荐未来七天最紧急的任务和下一步。
 - 每周第一次访问时生成并缓存到下周一；平时编辑任务或刷新页面都不会重新生成。
 - 点 **Regenerate summary** 可以立即重新生成。
+- 简报会参考每个任务的备注和 Progress 的最新 1,000 个字符，所以更新进展后点 **Regenerate summary**，就能看到按新进展调整的建议。
 - 模型不可用时，任务照常可用，简报可以稍后重试。
 - 看完简报后，点卡片里的 **Update progress with AI**，用自己的话写下这周的进展，再点 **Draft updates**。AI 会把它整理成一张表，每个相关任务一行：任务、当前进展、要添加的进展。可以修改或取消勾选任意一行，然后点 **Update tasks** 并确认；勾选的内容会带上日期，追加到对应任务 Progress 的末尾。确认之前不会修改任何任务。只发送你输入的文字和进行中任务的标题与项目，不发送备注或已有的进展。
 
