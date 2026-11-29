@@ -44,6 +44,12 @@ coverage.xml
 /notes.json
 /todo-weekly-summary.json
 /library.json
+/library_files/
+/library_files.json
+/notes_files/
+/notes_files.json
+*.sqlite3
+*.sqlite3-journal
 # Bundled skills/ and skills/CATALOG.md are project source: do not ignore them.
 
 # Uploaded documents, local backups, generated graphs and runtime artifacts
@@ -52,7 +58,7 @@ coverage.xml
 /backups/
 *_backup_*.tar
 *_backup_*.tar.gz
-*_backup_*.zip
+*.zip
 graphify-out/
 *.log
 *.tmp
@@ -62,7 +68,9 @@ graphify-out/
 /playwright-report/
 /test-results/
 
-# OS metadata and editor temporary files
+# OS metadata, editor settings and temporary files
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 Desktop.ini
