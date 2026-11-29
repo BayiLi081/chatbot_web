@@ -1,0 +1,6 @@
+# The Windows desktop app (DESKTOP.md): installed with requirements.txt by build_windows.ps1. Pinned for repeatable builds.
+waitress==3.0.2
+pywebview==6.2.1
+pythonnet==3.2.1; sys_platform == "win32"
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10

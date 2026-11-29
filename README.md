@@ -2,36 +2,29 @@
 
 [中文说明](README.zh-CN.md)
 
-> This is the `webapp` branch: PAI in your browser. The Windows desktop app, now the main version, is on the `main` branch.
+A ChatGPT-style Windows desktop app for your own [Ollama](https://ollama.com) models. It supports text and image chats, text-file attachments, chat categories with summaries, PDF projects and learning hubs whose answers cite the exact page, reusable skills, a writing library that teaches the model your style, Places, calendar, to-do list and notebook.
 
-A ChatGPT-style web page for your own [Ollama](https://ollama.com) models. It supports text and image chats, text-file attachments, chat categories with summaries, PDF projects and learning hubs whose answers cite the exact page, reusable skills, a writing library that teaches the model your style, Places, calendar, to-do list and notebook.
-
-The app and your data stay on your computer. The model runs on whatever Ollama server you point it at: the same machine, or a workstation reached through an SSH tunnel.
+The app and your data stay on your computer. The model runs on whatever Ollama server you point it at: the same machine, or a workstation reached through an SSH tunnel. `PAI.exe` opens the app in its own window, with no Python, terminal or server to start. The same code also runs in a browser from source ([below](#run-from-source)); the browser-only version is kept on the `webapp` branch.
 
 ![A project chat: the answer cites the exact PDF pages, offers follow-up choices, and lists the passages it used](docs/screenshots/chat.png)
 
 ## Quick start
 
-You need Python 3.10+ and an Ollama server you can reach.
+You need Windows 10 or 11 (64-bit) and an Ollama server you can reach, or an API service (see **AI settings** below).
 
 **Once:**
 
-1. Install the dependencies from this folder:
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-   python -m pip install -r requirements.txt
+1. Build the app in PowerShell from this folder. It takes about 15 minutes and installs nothing on the system:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File build_windows.ps1
    ```
-2. On the Ollama server, pull a chat model and an embedding model (used for PDF search):
+2. Copy the whole `%LOCALAPPDATA%\PAI-build\dist\PAI` folder somewhere permanent, such as `%LOCALAPPDATA%\Programs\PAI` (keep `PAI.exe` next to its `_internal` folder), and right-click `PAI.exe` → **Send to → Desktop (create shortcut)**. Don't run it from `dist\PAI`, because the next build overwrites that folder.
+3. On the Ollama server, pull a chat model and an embedding model (used for PDF search):
    ```bash
    ollama pull YOUR_CHAT_MODEL      # tools support enables skills, vision support enables images
    ollama pull nomic-embed-text
    ```
-3. Create your settings file, then open `.env` and set `OLLAMA_URL` and `OLLAMA_MODEL`:
-   ```bash
-   cp .env.example .env             # Windows PowerShell: copy .env.example .env
-   ```
-   Ollama on this computer: `OLLAMA_URL=http://127.0.0.1:11434`. Ollama on another computer: keep `http://127.0.0.1:11435` and use the tunnel below.
+4. Start PAI, open **AI settings** in the sidebar, enter the Ollama address and model, and click **Save and test**. Ollama on this computer: `http://127.0.0.1:11434`. Ollama on another computer: keep `http://127.0.0.1:11435` and use the tunnel below.
 
 **Every time:**
 
@@ -39,17 +32,27 @@ You need Python 3.10+ and an Ollama server you can reach.
    ```bash
    ssh -N -L 11435:127.0.0.1:11434 YOUR_USER@YOUR_HOST
    ```
-2. Start the app:
-   ```bash
-   source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-   python chat.py runserver
-   # python chat.py runserver 8080
-   ```
-3. Open <http://127.0.0.1:8000>. Stop with `Ctrl+C`.
+2. Double-click `PAI.exe`. Close the window to quit; the server stops with it.
 
-**Check the install** without Ollama: `python test_chat.py` prints `ok`.
+The exe is unsigned, so Windows SmartScreen may warn the first time ("More info" → "Run anyway"). PAI needs the Microsoft Edge WebView2 Runtime: Windows 11 includes it, and PAI opens the download page if it is missing. The exe is a snapshot of the code, so after changing the code, build it again. Settings are saved in `%LOCALAPPDATA%\PAI\.env`, data in `%LOCALAPPDATA%\PAI\data`, logs in `%LOCALAPPDATA%\PAI\logs`; replacing `PAI.exe` with a newer build keeps them. The build also makes a single-file `%LOCALAPPDATA%\PAI-build\dist-onefile\PAI.exe` (76 MB, slower to start) for taking to another PC.
 
-**AI settings** (in the sidebar) choose where the chat model runs: your Ollama server, as set up above, or an OpenAI-compatible API service, with presets for **OpenAI**, **Azure OpenAI** (its v1 API: `https://YOUR-RESOURCE.openai.azure.com/openai/v1`, with your deployment name as the model) and **DeepSeek**, or any other address. **Save and test** saves to `.env` and checks the model with a one-word question. With an API service, what PAI sends to its AI (see [AI_DATA_POLICY.md](AI_DATA_POLICY.md)) goes to that service under its terms; paper search by meaning still uses Ollama's embedding model. The API key stays on the server: the page never shows it again, and a new address forgets it. Ollama's thinking level applies to Ollama only. Check with `python test_ai_settings.py`.
+**AI settings** (in the sidebar) choose where the chat model runs: your Ollama server, as set up above, or an OpenAI-compatible API service, with presets for **OpenAI**, **Azure OpenAI** (its v1 API: `https://YOUR-RESOURCE.openai.azure.com/openai/v1`, with your deployment name as the model) and **DeepSeek**, or any other address. **Save and test** saves the settings and checks the model with a one-word question. With an API service, what PAI sends to its AI (see [AI_DATA_POLICY.md](AI_DATA_POLICY.md)) goes to that service under its terms; paper search by meaning still uses Ollama's embedding model. The API key stays on the server: the page never shows it again, and a new address forgets it. Ollama's thinking level applies to Ollama only. Check with `python test_ai_settings.py`.
+
+[DESKTOP.md](DESKTOP.md) covers how the desktop app works, moving in data from the browser version, the self-check (`PAI.exe --check`) and known limitations.
+
+## Run from source
+
+For development, or on macOS and Linux: the same app in a browser, with Python 3.10+. Code changes apply when you restart it, without rebuilding.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+cp .env.example .env             # Windows PowerShell: copy .env.example .env; then set OLLAMA_URL and OLLAMA_MODEL
+python chat.py runserver         # or: python chat.py runserver 8080
+```
+
+Open <http://127.0.0.1:8000> and stop with `Ctrl+C`. Settings are in `.env` in this folder, and data goes to `~/.local/share/ollama_web/`, separate from the desktop app's. On Windows, `python desktop.py` (after `pip install -r requirements-desktop.txt` too) opens the same source in the desktop window instead. **Check the install** without Ollama: `python test_chat.py` prints `ok`.
 
 ## Files
 
@@ -63,11 +66,13 @@ You need Python 3.10+ and an Ollama server you can reach.
 | `test_*.py`, `test_*.js` | Self-tests: run `python test_chat.py` after any change, and a feature's own tests (named in its section below) after changing that feature |
 | `.env.example` | Settings template; copy to `.env` (git-ignored) and edit |
 | `requirements.txt` | Python dependencies |
+| `desktop.py`, `pai_desktop.spec`, `build_windows.ps1`, `requirements-desktop.txt` | The Windows desktop app: entry point, PyInstaller spec, build script and its pinned extra dependencies |
+| `DESKTOP.md` | Desktop app details and verification notes |
 | `MANUAL.md` | Full user manual |
 | `AI_DATA_POLICY.md` | Which app data each feature may send to the model; `AGENTS.md`, `CLAUDE.md` and `CODEX.md` point coding agents to it |
 | `docs/screenshots/` | The screenshots in this README, taken with sample data |
 
-Chats, projects and installed skills are saved on this computer only, outside the repository, in `~/.local/share/ollama_web/` (set `DATA_DIR` to move them; keep them out of OneDrive and other synced folders).
+Chats, projects and installed skills are saved on this computer only, outside the repository, in `%LOCALAPPDATA%\PAI\data` by the desktop app and `~/.local/share/ollama_web/` when run from source (set `DATA_DIR` to move them; keep them out of OneDrive and other synced folders).
 
 ## Learn more
 

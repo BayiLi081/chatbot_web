@@ -1,8 +1,8 @@
 # PAI（Personal Assistant AI，个人 AI 助手）中文说明
 
-[English README](README.md) · [用户手册（英文）](MANUAL.md) · [AI 数据边界（英文）](AI_DATA_POLICY.md)
+[English README](README.md) · [用户手册（英文）](MANUAL.md) · [桌面版说明（英文）](DESKTOP.md) · [AI 数据边界（英文）](AI_DATA_POLICY.md)
 
-> 这是 `webapp` 分支：在浏览器中使用 PAI。Windows 桌面版现在是主版本，在 `main` 分支。
+> 桌面版（[第 4 节](#4-桌面版windows-exe)）是主要使用方式；只在浏览器中运行的版本保存在 `webapp` 分支。
 
 PAI 是一个类似 ChatGPT 的个人 AI 工作台，使用你自己的模型：默认是你自己的 [Ollama](https://ollama.com) 服务器，也可以在 **AI settings** 里改用 OpenAI、Azure OpenAI、DeepSeek 等 API 服务。除了聊天，它还集成了：
 
@@ -22,21 +22,23 @@ PAI 是一个类似 ChatGPT 的个人 AI 工作台，使用你自己的模型：
 ## 目录
 
 1. [整体架构](#1-整体架构)
-2. [快速开始](#2-快速开始)
-3. [AI 设置：Ollama 或 API 服务](#3-ai-设置ollama-或-api-服务)
-4. [功能详解](#4-功能详解)
-5. [数据存储与隐私](#5-数据存储与隐私)
-6. [设置项（.env）](#6-设置项env)
-7. [文件结构](#7-文件结构)
-8. [测试](#8-测试)
-9. [常见问题](#9-常见问题)
+2. [网页版与桌面版（exe）：区别与选择](#2-网页版与桌面版exe区别与选择)
+3. [快速开始：网页版](#3-快速开始网页版)
+4. [桌面版（Windows exe）](#4-桌面版windows-exe)
+5. [AI 设置：Ollama 或 API 服务](#5-ai-设置ollama-或-api-服务)
+6. [功能详解](#6-功能详解)
+7. [数据存储与隐私](#7-数据存储与隐私)
+8. [设置项（.env）](#8-设置项env)
+9. [文件结构](#9-文件结构)
+10. [测试](#10-测试)
+11. [常见问题](#11-常见问题)
 
 ---
 
 ## 1. 整体架构
 
 ```
-浏览器
+浏览器（网页版）或 PAI.exe 窗口（桌面版）
         │
         ▼
 http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和本地数据
@@ -48,14 +50,71 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 - **`chat.py`** 是服务器：全部业务逻辑都在这一个 Django 文件里（聊天、项目、笔记、待办、日历、资料库、设置……）。
 - **`index.html`** 是你看到的整个页面（单页应用）；**`itinerary_app/`** 是地点与行程（Places）的 Django 应用，数据库为 SQLite（`travel.sqlite3`）。
-- **`skills/`** 是内置技能。
+- **`skills/`** 是内置技能；**`desktop.py`** 是桌面版入口，把同一套程序包进一个 Windows 窗口。
 - 程序只在本机 `127.0.0.1` 上监听，**没有登录功能**，不要把它暴露到网络上。
 
 ---
 
-## 2. 快速开始
+## 2. 网页版与桌面版（exe）：区别与选择
 
-需要 Python 3.10+，以及一个能连接到的 Ollama 服务器（或改用 API 服务，见[第 3 节](#3-ai-设置ollama-或-api-服务)）。
+### 2.1 为什么已经有能用的网页版，还要做 exe？
+
+一句话：**exe 不是另一个程序，而是把同一个网页应用连同 Python 一起打包，换了一种启动方式。** 它解决的是"怎么启动、在哪台电脑上能用"，而不是"功能"。如果你只在自己这台电脑上用、也习惯开终端，网页版已经够用，exe 不是必需的。
+
+| | 网页版（Web app） | 桌面版（exe） |
+|---|---|---|
+| 怎么启动 | 打开 WSL 终端 → 激活 venv → `python chat.py runserver` → 打开浏览器 | 双击 `PAI.exe` |
+| 需要什么 | WSL（或 Python 环境）、安装好的依赖包 | 只要 Windows 10/11，不用装 Python 或 WSL |
+| 界面 | 浏览器里的一个标签页 | 独立窗口，像普通桌面软件 |
+| 数据位置 | WSL 里的 `~/.local/share/ollama_web` | `%LOCALAPPDATA%\PAI` |
+| 设置文件 | 仓库里的 `.env` | `%LOCALAPPDATA%\PAI\.env` |
+| 关闭 | 关掉标签页后服务器仍在终端里运行，要手动 `Ctrl+C` | 关窗口，服务器和子进程一起结束 |
+
+**做 exe 的实际好处：**
+
+1. **能给别人用，或在别的电脑上用。** 这是最主要的理由。网页版要求对方安装 WSL、Python 和一堆依赖，还要会用终端；exe 复制过去双击就能运行。
+2. **日常启动更省事。** 不用每次开终端、激活环境、记命令，也不会忘了关服务器。
+3. **更稳妥的运行细节：**
+   - 只监听本机，网络上的其他电脑访问不到；
+   - 同一份数据同时只能开一个 PAI，避免两个程序互相覆盖保存；
+   - 关闭甚至强制结束时，后台进程一起结束，不留残余；
+   - 端口按数据文件夹固定，界面设置和麦克风授权在重启后都保留。
+4. **数据和程序分开。** 数据在 `%LOCALAPPDATA%\PAI`，换新版本的 exe 不影响数据；升级数据库前会自动备份。
+
+**代价（同样要考虑）：**
+
+- **两份数据各自独立。** 网页版和 exe 各用各的数据，在一边新建的聊天在另一边看不到。
+- **改了代码要重新打包。** 网页版改完代码重启就生效；exe 是一个快照，要重新运行 `build_windows.ps1`（约 15 分钟）。
+- **体积和启动时间。** 文件夹版约 210 MB、启动约 5 秒；单文件版约 76 MB、启动约 16 秒。
+- **依赖并没有消失。** AI 功能仍然需要 Ollama 或你设置的 API 服务；Markdown 显示等仍需要联网，这和网页版一样。
+- **没有数字签名。** 第一次运行时 Windows 可能弹出 SmartScreen 警告（点"更多信息" → "仍要运行"）。
+
+**建议：**
+
+- **开发、改代码时用网页版。** 它是"源头"，改完马上生效。
+- **日常使用或给别人用时用 exe。** 双击即开，不依赖终端和 WSL。
+- **只在这台电脑上自己用、又习惯终端的话，继续用网页版完全没问题。** exe 可以留着，等需要分享时再用。
+
+### 2.2 两个 exe：`dist` 和 `dist-onefile` 用哪个？
+
+构建脚本会生成两个版本，功能完全相同，使用同一份数据（`%LOCALAPPDATA%\PAI`），区别只在打包方式：
+
+| | `dist\PAI\PAI.exe`（文件夹版） | `dist-onefile\PAI.exe`（单文件版） |
+|---|---|---|
+| 形态 | `PAI.exe` 加旁边的 `_internal` 文件夹，共约 210 MB | 一个约 76 MB 的文件 |
+| 启动 | 约 5 秒 | 约 16 秒：每次启动先把自己解压到 `%TEMP%`，杀毒软件也会每次扫描 |
+| 移动 | 必须整个 `PAI` 文件夹一起移动，单独的 `PAI.exe` 无法运行 | 复制一个文件即可 |
+| 适合 | **日常在本机使用** | 发给别人或带到另一台电脑 |
+
+**日常请用文件夹版。** 建议把整个 `C:\Users\<你>\AppData\Local\PAI-build\dist\PAI` 文件夹复制到一个固定位置（例如 `%LOCALAPPDATA%\Programs\PAI`），再右键其中的 `PAI.exe` → **发送到 → 桌面快捷方式**。原因是下次运行构建脚本会覆盖 `dist\PAI`；如果当时 PAI 正在从那里运行，覆盖还会失败。数据不受影响，因为数据不在程序旁边。
+
+两个版本不要同时打开同一份数据：第二个会提示 "PAI is already running"。
+
+---
+
+## 3. 快速开始：网页版
+
+需要 Python 3.10+，以及一个能连接到的 Ollama 服务器（或改用 API 服务，见[第 5 节](#5-ai-设置ollama-或-api-服务)）。
 
 **只需做一次：**
 
@@ -93,9 +152,120 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 ---
 
-## 3. AI 设置：Ollama 或 API 服务
+## 4. 桌面版（Windows exe）
 
-点击侧边栏底部的 **AI settings**（齿轮图标）。
+### 4.1 工作方式
+
+`desktop.py` 在程序内部启动 `chat.py` 里的 Django，由 [Waitress](https://docs.pylonsproject.org/projects/waitress/) 提供服务，只监听 `127.0.0.1`（其他电脑无法访问），并用 Microsoft Edge WebView2 显示在一个 [pywebview](https://pywebview.flowrl.com/) 窗口里。
+
+- **端口固定：** 端口按数据文件夹固定（20000–29999 之间），所以页面保存的设置和麦克风授权在多次启动之间保持不变；如果端口被其他程序占用，就换下一个空闲端口。
+- **干净退出：** 关闭窗口，甚至强制结束 PAI 时，服务器和子进程（WebView2、知识图谱构建）都会一起结束。
+- **单实例：** 同一份数据只能运行一个 PAI。
+- **网页版不受影响：** `python chat.py runserver` 照常可用。
+
+### 4.2 文件和数据放在哪里
+
+| 内容 | 位置 |
+|---|---|
+| 程序（文件夹版） | `PAI\PAI.exe` 和旁边的 `PAI\_internal` 文件夹，两者要放在一起 |
+| 程序（单文件版） | `PAI.exe`，每次启动解压到临时文件夹 |
+| 设置 | `%LOCALAPPDATA%\PAI\.env`（首次启动时创建，内容与 [.env.example](.env.example) 相同但全部注释掉） |
+| 数据 | `%LOCALAPPDATA%\PAI\data`（聊天、论文、待办、笔记、日历、资料库、地点数据库） |
+| 日志 | `%LOCALAPPDATA%\PAI\logs\pai.log` |
+| WebView2 浏览器数据 | `%LOCALAPPDATA%\PAI\webview`（cookie、页面保存的界面设置） |
+
+`PAI.exe` 旁边不写入任何东西，所以用新版本替换它不会丢数据。新版本需要升级地点数据库时，会先在旁边保存一份 `travel.sqlite3.before-upgrade-<日期>.bak`。想把数据放在别处，在 `%LOCALAPPDATA%\PAI\.env` 中设置 `DATA_DIR=`（不要放进 OneDrive）。
+
+### 4.3 运行要求
+
+- Windows 10 或 11，64 位。
+- **Microsoft Edge WebView2 Runtime。** Windows 11 自带；较新的 Windows 10 会通过 Windows 更新安装。如果缺少，PAI 会提示并打开下载页，安装 *Evergreen Bootstrapper* 后再启动即可：<https://developer.microsoft.com/microsoft-edge/webview2/>
+- AI 功能需要 Ollama（默认 `http://127.0.0.1:11435`，即 SSH 隧道）或一个 API 服务，在程序里的 **AI settings** 中设置。
+- 与网页版一样，以下功能需要联网：
+  - 聊天和笔记中的 Markdown 显示（marked 和 DOMPurify 从 jsDelivr 加载）
+  - 录音的 MP3 编码器和浏览器内转写
+  - 地点的地图、底图和地点搜索
+
+### 4.4 把网页版的数据搬进桌面版
+
+桌面版一开始没有数据。要导入 WSL 里网页版的数据，先关闭 PAI。然后在 WSL 中运行 `wslpath -w ~/.local/share/ollama_web` 查出这个文件夹在 Windows 下的路径（类似 `\\wsl.localhost\Ubuntu\home\<WSL 用户名>\.local\share\ollama_web`；**WSL 用户名可能和 Windows 用户名不同**）。
+
+在**命令提示符（cmd）**中运行：
+
+```bat
+robocopy "\\wsl.localhost\Ubuntu\home\<WSL 用户名>\.local\share\ollama_web" "%LOCALAPPDATA%\PAI\data" /E /R:2 /W:2
+```
+
+在 **PowerShell** 中，把目标写成 `"$env:LOCALAPPDATA\PAI\data"`。`%LOCALAPPDATA%` 只在 cmd 中有效，`$env:LOCALAPPDATA` 只在 PowerShell 中有效；用错了，robocopy 会把它当成一个普通文件夹名，复制到当前目录下。
+
+这条命令做的事：
+
+- **从** WSL 中网页版的数据文件夹，**复制到**桌面版的数据文件夹 `C:\Users\<你>\AppData\Local\PAI\data`。
+- 复制的内容：聊天（含附件）、PDF 项目（含论文、段落、向量和知识图谱）、笔记和项目文件、待办、日历、Daystreak、资料库、写作库、地点数据库。
+- 是**复制而不是移动**，WSL 中的原件不变；目标中已有的文件不会被删除。
+- `/E` 包含所有子文件夹；`/R:2 /W:2` 遇到被占用的文件只重试两次、每次等 2 秒（robocopy 默认会重试一百万次、每次等 30 秒）。
+- **不包括设置：** 设置在仓库的 `.env` 里而不在数据文件夹中。请打开桌面版的 **AI settings** 设置 Ollama 地址和模型；受密码保护的笔记项目，要把仓库 `.env` 中对应的 `NOTES_PASSWORD_...` 行复制到 `%LOCALAPPDATA%\PAI\.env`，否则这些项目打开时就没有密码保护了。
+
+复制一次即可。之后网页版和桌面版各有一份数据，互不同步。单个项目也可以用 **Export project** 和 **Projects → Import** 迁移（见[第 6.2 节](#62-项目与学习中心projects--learning-hubs)）。
+
+### 4.5 构建 exe
+
+在 Windows 10/11 x64 上，于仓库文件夹中运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build_windows.ps1
+```
+
+**构建脚本会做什么：**
+
+- 从 nuget.org 下载固定版本的便携 CPython 3.12 到 `%LOCALAPPDATA%\PAI-build`（**不在系统中安装任何东西**）。
+- 用 [requirements.txt](requirements.txt) 和固定版本的 [requirements-desktop.txt](requirements-desktop.txt) 创建一个全新的虚拟环境。
+- 用 [pai_desktop.spec](pai_desktop.spec) 构建，并对每个版本运行自检。
+
+**它读取的：** 仓库中的程序文件（`desktop.py`、`chat.py`、`pai_urls.py`、`itinerary_app\`、`index.html`、`icons\`、`templates\`、`skills\`、`.env.example` 等）。**不读取** `.env`、你的数据或测试文件。
+
+**它写入的（全部在 `%LOCALAPPDATA%\PAI-build\` 中）：**
+
+| 位置 | 内容 |
+|---|---|
+| `dist\PAI\` | 文件夹版 |
+| `dist-onefile\PAI.exe` | 单文件版 |
+| `work\`、`work-onefile\` | 临时构建文件 |
+| `build-versions.txt` | 构建所用的每个包的版本 |
+
+每次运行都会覆盖上一次的结果。构建过程不会复制、修改你的数据，也不会碰仓库里的 `.env` 和 `%LOCALAPPDATA%\PAI`。
+
+**可选参数：** `-SkipOneFile`、`-SkipCheck`、`-WorkDir <文件夹>`。构建故意放在 OneDrive 之外，因为 OneDrive 会在 PyInstaller 改写文件时锁住它们。
+
+不构建也可以在 Windows 上用 `python desktop.py` 从源码运行桌面版（需要先 `pip install -r requirements.txt -r requirements-desktop.txt`）。
+
+### 4.6 自检
+
+`PAI.exe --check` 会在不打开窗口的情况下测试主要功能：
+
+- 页面、图标和静态文件
+- 地点页面和数据库
+- 保存并读回一条待办
+- 上传并下载一个非英文文件名的项目文件
+- 一次加密的项目导出
+- PDF 文字提取
+- 知识图谱工具
+
+它会写入测试记录，所以只在 `PAI_HOME` 指向一个临时文件夹时才会运行。结果写在 `<PAI_HOME>\logs\check.txt` 中，全部通过时退出码为 0。构建脚本在自检时会创建临时文件夹 `%TEMP%\PAI check <随机名>`：通过后删除，失败时保留以便查看日志。
+
+### 4.7 已知限制
+
+- 仓库的 `.env` 永远不会被打包，每台电脑需要在 `%LOCALAPPDATA%\PAI\.env`（或 **AI settings**）中单独设置。
+- 暂无自定义程序图标（使用 PyInstaller 默认图标）；可执行文件未签名，首次运行可能出现 SmartScreen 提示。
+- 窗口里可以按 F12 打开开发者工具，和浏览器一样。
+- 网页版中会在新标签页打开的链接（论文 PDF、知识图谱）会在默认浏览器中打开，地址同样是本机，只在 PAI 运行时可用。
+- 离线时，聊天列表、待办和日历仍可使用，但 Markdown 显示失败，已保存的聊天无法打开（与网页版相同）。
+
+---
+
+## 5. AI 设置：Ollama 或 API 服务
+
+点击侧边栏底部的 **AI settings**（齿轮图标），网页版和桌面版相同。
 
 **可以选择聊天模型运行在哪里：**
 
@@ -109,7 +279,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 建议的模型名只是提示，可以填写任何模型名。
 
-**Save and test** 会把设置保存到 仓库的 `.env`，**无需重启立即生效**，然后向模型发一个只要求回答一个词的测试问题，显示回复或服务返回的错误。
+**Save and test** 会把设置保存到 `.env`（网页版是仓库的 `.env`，桌面版是 `%LOCALAPPDATA%\PAI\.env`），**无需重启立即生效**，然后向模型发一个只要求回答一个词的测试问题，显示回复或服务返回的错误。
 
 **哪些功能跟随这个设置：** 所有 AI 功能，包括带技能和工具的聊天、图片、标题、待办和日历的 AI 填写、地点的 Inspire Me、总结、资料元数据提取，以及知识图谱构建。
 
@@ -131,9 +301,9 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 ---
 
-## 4. 功能详解
+## 6. 功能详解
 
-### 4.1 聊天（Chats）
+### 6.1 聊天（Chats）
 
 - 用 **New chat** 开始新聊天，在右上角选择 **Category**（Work、Research、Life 或 Miscellaneous），然后输入。**Enter** 发送，**Shift+Enter** 换行。
 - 回答会流式显示并带格式；回答上方的 **Thinking** 显示模型的推理过程；停止按钮会保留已生成的部分。
@@ -144,7 +314,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - **总结：** Work 和 Research 标题旁的 **Summary** 可以总结该分类的聊天（全部、某个日期范围或选定的聊天），生成一个新聊天，你可以在里面继续追问。
 - ◫ 按钮可以把侧边栏收起为图标；页面跟随系统的浅色或深色主题。
 
-### 4.2 项目与学习中心（Projects / Learning hubs）
+### 6.2 项目与学习中心（Projects / Learning hubs）
 
 **项目按名字共享：** 在 **To-do**、**Notes**、**Calendar** 中任何地方创建的项目（例如 *PhD!*）都会出现在所有地方，**Projects** 面板列出全部项目。
 
@@ -180,7 +350,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - 如果那台电脑已有同名项目，导入会被拒绝，且不写入任何东西。
 - 不包括：资料库的分类和标签、学习中心、Notes Ask 聊天和 Daystreak。只有两台电脑的 `OLLAMA_EMBED_MODEL` 相同时，向量才能通用。
 
-### 4.3 技能（Skills）
+### 6.3 技能（Skills）
 
 技能是一个 `SKILL.md` 文件，写着某一类任务的指示。
 
@@ -188,7 +358,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - 消息以 `/技能名` 开头可以强制使用某个技能；点击 **Skills** 下的技能会自动帮你输入。**Skills → Install** 可以添加你自己的 `SKILL.md`。
 - 内置技能在 `skills/<分组>/<名称>/SKILL.md`，全部列在 [`skills/CATALOG.md`](skills/CATALOG.md) 中；修改技能头部后运行 `python chat.py catalog`。
 
-### 4.4 资料库（Library）
+### 6.4 资料库（Library）
 
 打开 **Learning hubs → Library**，用类似 Zotero 的分类和子分类整理聊天图片、文本附件和项目论文。
 
@@ -198,7 +368,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - **整理：** 一个条目可以放进多个分类；可以拖动选中的行到分类、批量加标签、按类型/标签/文字筛选。**Unfiled Items** 和 **Starred** 方便管理阅读清单。删除分类不会删除文件。
 - 整理信息保存在 `DATA_DIR/library.json`，从不调用 AI。
 
-### 4.5 地点（Places）
+### 6.5 地点（Places）
 
 打开侧边栏的 **Places**，可以保存全球地图标记，记录到访日期、活动和印象，与行程相互独立。
 
@@ -208,7 +378,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - 地点搜索发给 OpenStreetMap Nominatim，地图底图来自 Esri；地点笔记不会发给这些服务或 AI。
 - 只有在你点击 **Inspire Me** 后，才会把所选城市名发给 PAI 配置的聊天模型。
 
-### 4.6 日历（Calendar）
+### 6.6 日历（Calendar）
 
 - 支持月、周、日和议程视图，可以搜索标题、地点和描述。
 - 新建事件时可以输入一句话描述（例如"下周五中午1点和 Mei 在 Tiong Bahru 吃午饭"），按 **Fill with AI** 由模型填表，保存前你自己核对。
@@ -220,7 +390,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 ![日历月视图：事件、每天的农历日期，以及黄色的待办开始和红色的截止标记](docs/screenshots/calendar.png)
 
-### 4.7 待办（To-do）与 Daystreak
+### 6.7 待办（To-do）与 Daystreak
 
 **清单：**
 
@@ -251,7 +421,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 **Daystreak：** 在 **To-do → Daystreak** 中添加一个过去的事件和日期，看已经过了多少天（今天算 0 天）。Daystreak 单独保存在 `DATA_DIR/daystreaks.json`，**从不发送给 AI**，也不出现在每周简报或日历中。
 
-### 4.8 笔记（Notes）
+### 6.8 笔记（Notes）
 
 - **结构：** 像 OneNote 一样，**项目**包含**分区（section）**，分区包含**页面**。快速草稿放在 **To be classified**，以后再归档。
 - **编辑：** 页面用 Markdown 编写，边输入边保存；**Preview** 显示排版效果，点击预览回到编辑。在标题上方的路径栏输入项目（和分区）即可归档或移动页面。搜索框覆盖所有页面。
@@ -279,13 +449,13 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 ![笔记：项目和分区、Thesis 项目的页面与 Ask project，以及一个带 Markdown 清单的页面](docs/screenshots/notes.png)
 
-### 4.9 写作库（Writing library）
+### 6.9 写作库（Writing library）
 
 - **建立风格档案：** 在侧边栏打开 **Writing library**，添加你自己写的论文、学位论文或报告（PDF、Word `.docx`、TXT、Markdown、LaTeX、HTML 或 EPUB）。聊天模型用内置的 `writing-style-profile` 技能读取它们，写出一份风格档案：语气、句子、段落、用词、引用习惯、带引文的标志性写法，以及应避免的写法。增减样本时档案会重写。
 - **用你的风格写作：** 点 **Chat in my writing style** 开一个每次回复都遵循你风格档案的聊天；或者在请求写作帮助时，模型会加载 `write-in-my-style` 技能（也可以输入 `/write-in-my-style` 强制使用）。
 - **只发送档案：** 进入聊天的只有档案，从不发送样本。样本和档案保存在 `DATA_DIR/writing/`。
 
-### 4.10 邮件助手（Emailer）
+### 6.10 邮件助手（Emailer）
 
 侧边栏的 **Emailer** 有两种用途，模型会根据每条消息自动判断：
 
@@ -294,7 +464,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 除非打开 **Saved mode**，否则离开这个聊天（切换页面、刷新或关闭标签页）时，聊天会被删除，也不会出现在侧边栏、资料库或分类总结中。
 
-### 4.11 转交给其他 AI（Continue with another AI）
+### 6.11 转交给其他 AI（Continue with another AI）
 
 如果某个回答不够好，可以点最新回答下方的 **Continue with another AI**（或输入框的总结图标）。
 
@@ -304,11 +474,11 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 
 ---
 
-## 5. 数据存储与隐私
+## 7. 数据存储与隐私
 
-### 5.1 数据放在哪里
+### 7.1 数据放在哪里
 
-默认放在 `~/.local/share/ollama_web/`（WSL 中），可以用 `DATA_DIR` 修改。
+网页版默认放在 `~/.local/share/ollama_web/`（WSL 中），桌面版放在 `%LOCALAPPDATA%\PAI\data`。两者都可以用 `DATA_DIR` 修改。
 
 | 内容 | 文件或文件夹（在数据目录内） |
 |---|---|
@@ -327,7 +497,7 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - **备份。** 数据可能是唯一的副本，请备份到可信的位置，例如：`tar czf ~/ollama_web_backup_$(date +%F).tgz -C ~/.local/share ollama_web`
 - **删除没有回收站。** 在程序里删除聊天、附件、PDF 或项目会立即生效。
 
-### 5.2 哪些内容会发给 AI
+### 7.2 哪些内容会发给 AI
 
 规则写在 [AI_DATA_POLICY.md](AI_DATA_POLICY.md)（英文）中，它是唯一的权威来源；[CLAUDE.md](CLAUDE.md)、[CODEX.md](CODEX.md)、[AGENTS.md](AGENTS.md) 都指向它。要点：
 
@@ -338,16 +508,16 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 - **"本地程序"不等于提示词从不离开电脑：** 模型服务器、代理、浏览器扩展和备份都可能有自己的数据处理方式。
 - **CDN：** 页面从 jsDelivr 加载 Markdown 库；CDN 会收到浏览器的请求和 IP 地址，但程序不会有意把聊天内容发给它。
 
-### 5.3 安全提醒
+### 7.3 安全提醒
 
 - 程序没有登录功能：只在 `127.0.0.1` 上运行，不要暴露到网络上。
 - 永远不要提交或分享 `.env`（里面有 API 密钥和笔记密码哈希）、数据目录、日志或备份。
 
 ---
 
-## 6. 设置项（.env）
+## 8. 设置项（.env）
 
-设置在仓库的 `.env` 中（从 `.env.example` 复制）。每行一个 `KEY=value`，留空或注释掉即使用默认值。大多数 AI 相关设置可以直接在 **AI settings** 中修改并立即生效；其他设置修改后需要重启。启动时设置的环境变量会覆盖 `.env`。
+网页版的设置在仓库的 `.env` 中（从 `.env.example` 复制），桌面版在 `%LOCALAPPDATA%\PAI\.env`。每行一个 `KEY=value`，留空或注释掉即使用默认值。大多数 AI 相关设置可以直接在 **AI settings** 中修改并立即生效；其他设置修改后需要重启。启动时设置的环境变量会覆盖 `.env`。
 
 | 变量 | 默认值 | 作用 |
 |---|---|---|
@@ -360,14 +530,15 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 | `AI_BASE_URL` | （空） | API 服务地址，例如 `https://api.openai.com/v1` |
 | `AI_MODEL` | （空） | API 服务的模型名（Azure 填部署名） |
 | `AI_API_KEY` | （空） | API 密钥；建议在 **AI settings** 中填写 |
-| `DATA_DIR` | `~/.local/share/ollama_web` | 所有数据的位置，不要放在 OneDrive 等同步文件夹中 |
+| `DATA_DIR` | `~/.local/share/ollama_web`（桌面版：`%LOCALAPPDATA%\PAI\data`） | 所有数据的位置，不要放在 OneDrive 等同步文件夹中 |
 | `CHAT_DIR` / `PROJECT_DIR` / `SKILLS_DIR` / `WRITING_DIR` | 在 `DATA_DIR` 之下 | 单独移动聊天、项目、个人技能或写作库 |
 | `NOTES_PASSWORD_...` | — | 笔记项目密码的哈希，由程序自动写入，不要手改 |
-| `PAI_ENV_FILE` | 仓库中的 `.env` | 设置文件的位置 |
+| `PAI_ENV_FILE` | 仓库中的 `.env` | 设置文件的位置（桌面版用它指向 `%LOCALAPPDATA%\PAI\.env`） |
+| `PAI_HOME` | `%LOCALAPPDATA%\PAI` | 桌面版整个文件夹的位置，主要用于测试（`--check` 必须设置它） |
 
 ---
 
-## 7. 文件结构
+## 9. 文件结构
 
 | 文件 | 说明 |
 |---|---|
@@ -379,18 +550,23 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 | `icons/` | 页面图标；`chat.py` 只提供 `ICON_NAMES` 列表中的图标 |
 | `skills/` | 内置技能，每组一个文件夹（`skills/<分组>/<名称>/SKILL.md`） |
 | `skills/CATALOG.md` | 所有内置技能及其触发条件，由 `python chat.py catalog` 生成 |
+| `desktop.py` | 桌面版入口：Waitress + pywebview（WebView2） |
+| `pai_desktop.spec` | PyInstaller 打包配置（文件夹版；设置 `PAI_ONEFILE=1` 则为单文件版） |
+| `build_windows.ps1` | Windows 自动构建脚本 |
 | `requirements.txt` | Python 依赖 |
+| `requirements-desktop.txt` | 桌面版额外依赖（固定版本） |
 | `.env.example` | 设置模板，复制为 `.env`（不进 git）后编辑 |
-| `test_*.py`、`test_*.js` | 自测，见[第 8 节](#8-测试) |
+| `test_*.py`、`test_*.js` | 自测，见[第 10 节](#10-测试) |
 | `README.md` / `README.zh-CN.md` | 英文 / 中文说明 |
 | `MANUAL.md` | 完整用户手册（英文） |
+| `DESKTOP.md` | 桌面版说明和验证记录（英文） |
 | `AI_DATA_POLICY.md` | 各功能可以把哪些数据发给模型 |
 | `AGENTS.md`、`CLAUDE.md`、`CODEX.md` | 给编程助手的规则，都指向 `AI_DATA_POLICY.md` |
 | `docs/screenshots/` | README 中的截图（使用示例数据） |
 
 ---
 
-## 8. 测试
+## 10. 测试
 
 所有测试都使用临时数据，不需要 Ollama 或隧道。
 
@@ -409,18 +585,37 @@ http://127.0.0.1:<端口>  ──>  本机上的 Django 程序（chat.py）和�
 | `python test_writing_chat.py` | 写作风格聊天 |
 | `node test_navigation.js` | 页面导航 |
 | `python chat.py test itinerary_app` | 地点应用（Django 测试） |
+| `PAI.exe --check`（需设置 `PAI_HOME`） | 已构建的桌面版 |
 
 输出中出现 `Not Found:` 或 `Conflict:` 是正常的，因为测试会检查错误请求是否被拒绝。
 
 ---
 
-## 9. 常见问题
+## 11. 常见问题
 
 **聊天报错 "Cannot reach Ollama … Is the SSH tunnel open?"**
-Ollama 连不上。如果 Ollama 在另一台电脑，先打开 SSH 隧道（[第 2 节](#2-快速开始)）。注意：隧道开在 Windows 上时，WSL 里的网页版不一定能访问，反之亦然。也可以在 **AI settings** 中检查地址，点 **Save and test** 测试。
+Ollama 连不上。如果 Ollama 在另一台电脑，先打开 SSH 隧道（[第 3 节](#3-快速开始网页版)）。注意：隧道开在 Windows 上时，WSL 里的网页版不一定能访问，反之亦然。也可以在 **AI settings** 中检查地址，点 **Save and test** 测试。
+
+**robocopy 报错 "ERROR 3 … The system cannot find the path specified"**
+多半有两个原因：WSL 用户名写错了（用 `wslpath -w ~/.local/share/ollama_web` 查出正确路径），或者在 cmd 中用了 PowerShell 的写法 `$env:LOCALAPPDATA`（cmd 要写 `%LOCALAPPDATA%`）。见[第 4.4 节](#44-把网页版的数据搬进桌面版)。
+
+**为什么在 exe 里看不到我在网页版里的聊天？**
+两者的数据是分开的。按[第 4.4 节](#44-把网页版的数据搬进桌面版)复制一次即可；之后两边各自独立。
+
+**改了代码，exe 里没有变化？**
+exe 是打包时的快照，需要重新运行 `build_windows.ps1`。网页版重启即可生效。
+
+**第一次打开 exe 时 Windows 提示"已保护你的电脑"。**
+因为程序没有签名。点"更多信息" → "仍要运行"。
+
+**提示缺少 WebView2。**
+从 <https://developer.microsoft.com/microsoft-edge/webview2/> 安装 Evergreen Bootstrapper 后再启动。
+
+**提示 "PAI is already running"。**
+同一份数据已经有一个 PAI 在运行（可能是另一个版本的 exe），先把它关掉。
 
 **断网后聊天打不开。**
-Markdown 显示依赖从 jsDelivr 加载的库；待办、日历和聊天列表仍可使用。
+Markdown 显示依赖从 jsDelivr 加载的库，网页版和桌面版都一样；待办、日历和聊天列表仍可使用。
 
 **用 API 服务时报 401。**
 API 密钥无效或缺失。更换过服务地址的话，旧密钥会被自动忘掉，需要重新粘贴。
