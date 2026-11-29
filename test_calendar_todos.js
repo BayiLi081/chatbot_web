@@ -31,5 +31,10 @@ for(const [day,next] of [['2026-12-31','2027-01-01'],['2026-03-08','2026-03-09']
 }
 const edited=calTodoEvents([{...task,when:'2026-11-10',title:'Updated report'}]);
 assert.equal(edited[0].start,'2026-11-10');assert.equal(edited[0].title,'To-do: Updated report');
-console.log('Calendar task dates, deadline colors, editing, completion, and date boundary checks passed.');
+// a project's calendar shows its saved events and its to-dos' dates; '' (All calendars) shows everything
+const seminar={title:'Seminar',project:'PhD!'};
+assert.ok(calInProject(seminar,'')&&calInProject(seminar,'PhD!')&&!calInProject(seminar,'Research'));
+assert.ok(events.every(e=>calInProject(e,'Research')&&!calInProject(e,'PhD!')));
+assert.ok(calInProject({title:'Old event'},'')&&!calInProject({title:'Old event'},'PhD!'));  // saved before projects
+console.log('Calendar task dates, deadline colors, editing, completion, date boundary and project calendar checks passed.');
 `,{require,console,Intl,Date});

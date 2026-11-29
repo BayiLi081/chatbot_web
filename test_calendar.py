@@ -45,6 +45,13 @@ for fail in (OSError('down'),ValueError('bad json')):
         assert c.post('/api/calendar/draft',{'text':'x'},content_type='application/json').status_code==502
 with mock.patch('chat.ask',return_value='[]'):
     assert c.post('/api/calendar/draft',{'text':'x'},content_type='application/json').status_code==502
+# Project calendars: an event may name a shared project, whose calendar then shows it; the shared list counts it
+r=c.post('/api/calendar',dict(e,project='  PhD!  '),content_type='application/json')
+assert r.status_code==201 and r.json()['project']=='PhD!',r.content
+for bad in ('x'*121, 5):
+    assert c.post('/api/calendar',dict(e,project=bad),content_type='application/json').status_code==400
+assert c.post('/api/calendar',e,content_type='application/json').json()['project']==''  # All calendars only
+assert {n['name']:n for n in c.get('/api/project-names').json()}['PhD!']=={'name':'PhD!','todos':0,'notes':0,'events':1}
 c=Client(HTTP_HOST='127.0.0.1',enforce_csrf_checks=True)
 assert c.post('/api/calendar',e,content_type='application/json').status_code==403
-print('Calendar CRUD, persistence, validation, icon and CSRF checks passed.')
+print('Calendar CRUD, persistence, validation, project calendars, icon and CSRF checks passed.')

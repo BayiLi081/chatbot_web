@@ -886,13 +886,13 @@ def inspire_city(request, pk):
 
         content = ask(instructions, prompt, schema)
     except OSError as exc:
-        return JsonResponse({'error': f"Could not reach PAI's configured Ollama model: {exc}"}, status=502)
+        return JsonResponse({'error': f"Could not reach PAI's configured AI model: {exc}"}, status=502)
     except (ValueError, KeyError) as exc:
-        return JsonResponse({'error': f'Ollama returned an invalid response: {exc}'}, status=502)
+        return JsonResponse({'error': f'The AI model returned an invalid response: {exc}'}, status=502)
 
     suggestions = validated_inspiration_suggestions(content)
     if not suggestions:
-        return JsonResponse({'error': 'No valid Ollama suggestions were returned. Please try again.'}, status=502)
+        return JsonResponse({'error': 'No valid AI suggestions were returned. Please try again.'}, status=502)
 
     return JsonResponse({
         'city': city_name,

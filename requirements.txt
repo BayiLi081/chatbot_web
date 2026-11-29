@@ -3,4 +3,5 @@ requests>=2.31,<3
 numpy
 networkx
 PyMuPDF>=1.24,<2
+pyzipper>=0.3.6,<1
 graphifyy[ollama]>=0.9.93,<1

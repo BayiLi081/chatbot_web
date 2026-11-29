@@ -3,7 +3,7 @@
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const html=fs.readFileSync(__dirname+'/index.html','utf8');
 const helpers=html.slice(html.indexOf('// Notes: OneNote-style'),html.indexOf('const notesStatus'));
-const {notesInScope,notesExport,noteMarkdown,noteFileName,noteFileURL,noteFileCitation}=vm.runInNewContext(helpers+';({notesInScope,notesExport,noteMarkdown,noteFileName,noteFileURL,noteFileCitation})');
+const {notesInScope,notesExport,noteMarkdown,noteFileName,noteFileURL,noteFileCitation,noteRecName}=vm.runInNewContext(helpers+';({notesInScope,notesExport,noteMarkdown,noteFileName,noteFileURL,noteFileCitation,noteRecName})');
 
 const page=(key,project,section,createdAt)=>({id:'ID-'+key,title:'Title '+key,body:'BODY-'+key,project,section,createdAt,updatedAt:createdAt});
 const all=[page('m2','Thesis','Methods',3),page('r1','Thesis','Results',2),page('m1','Thesis','Methods',1),page('t0','Thesis','',4),
@@ -39,6 +39,15 @@ assert.equal(noteFileName({title:'a/b\\c. '}),'a b c.md');
 assert.equal(noteFileName({title:'...'}),'Untitled page.md');
 assert.equal(noteFileName({title:'x'.repeat(150)}).length,103);
 console.log('Notes Markdown export checks passed.');
+
+// Voice recordings: YYYYMMDD-HHMMSS-Project-NN.mp3, NN counting on per project and day, names safe as file names
+const at=new Date(2026,10,5,9,3,7), rec=(project,name)=>({project,name});
+assert.equal(noteRecName('Thesis',at,[]),'20261105-090307-Thesis-01.mp3');
+assert.equal(noteRecName('Thesis',at,[rec('Thesis','20261105-080000-Thesis-01.mp3'),rec('Thesis','20261105-081500-Thesis-03.mp3'),
+  rec('Thesis','20261104-120000-Thesis-07.mp3'),rec('Other','20261105-080000-Other-09.mp3'),rec('Thesis','20261105-notes.pdf')]),
+  '20261105-090307-Thesis-04.mp3');  // after 03: not yesterday's 07, another project's 09 or a non-recording
+assert.equal(noteRecName('A/B: "c"',at,[]),'20261105-090307-A B c-01.mp3');
+console.log('Notes voice recording name checks passed.');
 
 // Relocking forgets credentials and protected content immediately, then revokes on the server after saves.
 (async () => {
@@ -77,3 +86,29 @@ assert.ok(!fileURL.includes('(') && !fileURL.includes(')'));
 assert.ok(!cite.includes('key'));
 assert.equal(cite, noteFileCitation(JSON.parse(JSON.stringify(file))));
 console.log('Notes stable file citation and Markdown escaping checks passed.');
+
+// Transcribe: audio is decoded and transcribed in the page. The server sees only the file download and the new page,
+// which holds a citation of the audio and the text, in the audio's project.
+(async () => {
+  const src = helpers + html.slice(html.indexOf('// Voice recording: encoded'), html.indexOf('async function showNotes'));
+  const requests = [], calls = [];
+  const ctx = {JSON_HEADERS: {}, errorOf: async () => 'failed', addEventListener() {}, notesFlush() {}, renderNotes() {},
+    document: {querySelector: () => null}, showPrompt: async () => ' Chinese ',
+    OfflineAudioContext: class { constructor(...a) { assert.deepEqual(a, [1, 1, 16000]); } async decodeAudioData() { return {getChannelData: () => new Float32Array(16000 * 70)}; } },
+    asr: async (audio, opts) => { calls.push([audio.length, opts.language]); return {text: ` part ${calls.length} `}; },
+    fetch: async (url, opts = {}) => { requests.push({url, method: opts.method || 'GET', body: opts.body});
+      return {ok: true, arrayBuffer: async () => new ArrayBuffer(8), json: async () => ({id: 'P1', ...JSON.parse(opts.body)})}; }};
+  vm.createContext(ctx);
+  vm.runInContext(src + ';notesAsr = Promise.resolve(asr);', ctx);
+  const audio = {id: '11111111-1111-1111-1111-111111111111', project: 'Thesis', name: '20261115-093000-Thesis-01.mp3', size: 8};
+  ctx.audio = audio;
+  await vm.runInContext('notesTranscribe(audio)', ctx);
+  assert.match(vm.runInContext('notesRecMsg', ctx), /^Saved the transcript/);
+  assert.deepEqual(calls, [[480000, 'chinese'], [480000, 'chinese'], [160000, 'chinese']]);  // 70 s in 30 s windows
+  const url = noteFileURL(audio);
+  assert.deepEqual(requests.map(r => r.method + ' ' + r.url), ['GET ' + url, 'POST /api/notes']);
+  assert.deepEqual(JSON.parse(requests[1].body), {project: 'Thesis', title: 'Transcript 20261115-093000-Thesis-01',
+    body: `[20261115-093000-Thesis-01.mp3](${url})\n\npart 1\n\npart 2\n\npart 3`});
+  assert.equal(vm.runInContext("notesAll.at(-1).id + notesTranscribing", ctx), 'P1');
+  console.log('Notes transcription checks passed: local model only, file download and new page only.');
+})().catch(e => { console.error(e); process.exitCode = 1; });

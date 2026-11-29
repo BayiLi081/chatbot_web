@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 os.environ['DATA_DIR'] = tempfile.mkdtemp()
 os.environ['CHAT_DIR'] = tempfile.mkdtemp()
@@ -18,7 +19,8 @@ def send(path, data, method='post'):
     return getattr(client, method)(path, data, content_type='application/json')
 
 assert client.get('/api/todos').json() == []
-body = dict(title='Plan research', notes='<script>text only</script>', status='scheduled',
+progress_marker = 'Collected two source quotes; outline is in progress.'
+body = dict(title='Plan research', notes='<script>text only</script>', progress=progress_marker, status='scheduled',
             when='2026-10-26', deadline='2026-10-30', evening=True, project='Paper', area='Work',
             tags=['writing', 'writing', 'research'], checklist=[{'text': 'Outline', 'done': False}])
 r = send('/api/todos', body)
@@ -26,12 +28,23 @@ assert r.status_code == 201, r.content
 task = r.json()
 url = '/api/todos/' + task['id']
 assert task['tags'] == ['writing', 'research']
+assert task['progress'] == progress_marker
 assert client.get(url).json()['project'] == 'Paper'
 assert json.loads((chat.USER_DATA / 'todos.json').read_text())[0]['notes'] == body['notes']
-assert send('/api/todos', {'title': 'Second task'}).status_code == 201
+second = send('/api/todos', {'title': 'Second task'})
+assert second.status_code == 201
+legacy_store = json.loads((chat.USER_DATA / 'todos.json').read_text())
+legacy_store[-1].pop('progress')
+(chat.USER_DATA / 'todos.json').write_text(json.dumps(legacy_store))
+legacy_url = '/api/todos/' + second.json()['id']
+assert client.get(legacy_url).json()['progress'] == ''
+assert next(t for t in client.get('/api/todos').json() if t['id'] == second.json()['id'])['progress'] == ''
+r = send(legacy_url, {'title': 'Second task updated'}, 'patch')
+assert r.status_code == 200 and r.json()['progress'] == ''
 r = send(url, {'completed': True, 'checklist': [{'text': 'Outline', 'done': True}]}, 'patch')
 assert r.status_code == 200 and r.json()['completedAt']
 assert r.json()['checklist'][0]['done']
+assert r.json()['progress'] == progress_marker
 assert client.get('/api/todos').json()[0]['id'] == task['id']
 r = send(url, {'completed': False}, 'patch')
 assert r.json()['completedAt'] is None and r.json()['notes'] == body['notes']
@@ -41,6 +54,7 @@ assert send(url, {'status': 'anytime'}, 'patch').json()['when'] == ''
 for bad in [[], {'title': ''}, {'status': 'invalid'}, {'completed': 'yes'}, {'tags': 'bad'},
             {'tags': [1]}, {'checklist': [{'text': 'a', 'done': 'yes'}]},
             {'deadline': '2026-02-30'}, {'deadline': 4}, {'notes': 7},
+            {'progress': 7},
             {'status': 'scheduled', 'when': ''}, {'when': '2026-1-1'}]:
     r = send(url, bad, 'patch')
     assert r.status_code == 400, (bad, r.status_code, r.content)
@@ -53,8 +67,69 @@ csrf_client = Client(HTTP_HOST='127.0.0.1', enforce_csrf_checks=True)
 assert csrf_client.post('/api/todos', {'title': 'blocked'}, content_type='application/json').status_code == 403
 print('To-do persistence, editing, completion, restore, validation, and CSRF checks passed.')
 
+# Natural-language drafting sends only the typed description and browser-local date; it does not save the draft.
+description = 'Prepare the research slides by Friday, ask Mei to review them'
+daystreak_marker = 'PRIVATE-DAYSTREAK-MUST-NOT-REACH-TO-DO-DRAFT'
+assert send('/api/daystreaks', {'title': daystreak_marker, 'since': '2020-02-29'}).status_code == 201
+tasks_before_draft = client.get('/api/todos').json()
+draft = dict(title='Prepare the research slides', notes='', status='inbox', when='',
+             deadline='2026-11-13', evening=False, project='Research', area='', tags=['slides'],
+             checklist=[{'text': 'Ask Mei to review the slides', 'done': False}])
+with mock.patch('chat.ask', return_value=json.dumps(draft)) as ask:
+    response = send('/api/todos/draft', {'text': description, 'today': '2026-11-10'})
+    assert response.status_code == 200 and response.json() == draft, response.content
+    assert ask.call_args.args[1] == description
+    assert 'Today is 2026-11-10' in ask.call_args.args[0]
+    assert daystreak_marker not in ask.call_args.args[0] + ask.call_args.args[1]
+    assert ask.call_args.args[2] == chat.TODO_DRAFT_SCHEMA
+assert client.get('/api/todos').json() == tasks_before_draft
+for bad in [[], {}, {'text': ' '}, {'text': 'x', 'today': '2026-1-1'}, {'text': 'x', 'today': '2026-02-30'},
+            {'text': 'x' * 2001, 'today': '2026-11-10'}]:
+    assert send('/api/todos/draft', bad).status_code == 400, bad
+with mock.patch('chat.ask', return_value='[]'):
+    assert send('/api/todos/draft', {'text': 'Do something', 'today': '2026-11-10'}).status_code == 502
+for fail in (OSError('offline'), ValueError('bad json')):
+    with mock.patch('chat.ask', side_effect=fail):
+        assert send('/api/todos/draft', {'text': 'Do something', 'today': '2026-11-10'}).status_code == 502
+assert csrf_client.post('/api/todos/draft', {'text': 'blocked', 'today': '2026-11-10'},
+                        content_type='application/json').status_code == 403
+
+# Progress drafting sends only the typed text and active tasks' titles and projects (never notes, checklists, existing
+# progress or Daystreaks), keeps only entries for listed tasks, and saves nothing: the browser applies approved rows.
+progress_url = '/api/todos/progress-draft'
+said = 'Finished the outline and found two sources for the research plan.'
+tasks_before_progress = client.get('/api/todos').json()
+reply = {'updates': [{'task': 1, 'progress': 'Finished the outline.'}, {'task': 1, 'progress': 'Found two sources.'},
+                     {'task': 99, 'progress': 'Not a listed task.'}, {'task': True, 'progress': 'A boolean.'},
+                     {'task': 2, 'progress': ' '}, 'junk']}
+with mock.patch('chat.ask', return_value=json.dumps(reply)) as ask:
+    r = send(progress_url, {'text': said})
+    assert r.status_code == 200, r.content
+    sent = ask.call_args.args[1]
+    assert json.loads(sent)['description'] == said and ask.call_args.args[2] == chat.TODO_PROGRESS_SCHEMA
+    assert [set(t) for t in json.loads(sent)['tasks']] == [{'n', 'title', 'project'}] * 2
+    for private in (progress_marker, body['notes'], daystreak_marker, 'checklist'):
+        assert private not in sent + ask.call_args.args[0], private
+assert r.json() == {'updates': [{'id': task['id'], 'title': 'Plan research', 'project': 'Paper',
+                                 'progress': 'Finished the outline.\nFound two sources.'}],
+                    'taskCount': 2, 'includedTaskCount': 2}, r.json()
+assert client.get('/api/todos').json() == tasks_before_progress
+# a list longer than the context window sends the dated tasks that fit
+with mock.patch('chat.input_budget', return_value=len(said.encode()) + 160), \
+        mock.patch('chat.ask', return_value='{"updates": [{"task": 2, "progress": "Unlisted."}]}') as ask:
+    r = send(progress_url, {'text': said}).json()
+    assert len(json.loads(ask.call_args.args[1])['tasks']) == 1 and r['includedTaskCount'] == 1 and r['updates'] == []
+for bad in [[], {}, {'text': ' '}, {'text': 5}, {'text': 'x' * 4001}]:
+    assert send(progress_url, bad).status_code == 400, bad
+for kwargs in ({'side_effect': OSError('offline')}, {'return_value': 'not json'}, {'return_value': '[]'},
+               {'return_value': '{"updates": 3}'}):
+    with mock.patch('chat.ask', **kwargs):
+        assert send(progress_url, {'text': said}).status_code == 502, kwargs
+assert client.get(progress_url).status_code == 405
+assert csrf_client.post(progress_url, {'text': said}, content_type='application/json').status_code == 403
+print('Progress drafting allowlist, task matching, context budget, validation and CSRF checks passed.')
+
 # A weekly snapshot survives task edits, page reloads, and concurrent readers.
-from unittest import mock
 summary_url = '/api/todos/weekly-summary'
 with mock.patch('chat.ask', return_value='**Plan research** is first: deadline October 30.') as ask:
     summary = send(summary_url, {'today': '2026-10-26'})
@@ -66,6 +141,8 @@ with mock.patch('chat.ask', return_value='**Plan research** is first: deadline O
     assert ask.call_count == 1
     prompt_data = json.loads(ask.call_args.args[1])
     assert len(prompt_data['tasks']) == 2
+    assert all('progress' not in task for task in prompt_data['tasks'])
+    assert progress_marker not in ask.call_args.args[1]
     send(url, {'title': 'Changed midweek'}, 'patch')
     assert send(summary_url, {'today': '2026-11-01'}).json() == cached
     assert ask.call_count == 1
@@ -105,6 +182,7 @@ for task in client.get('/api/todos').json():
 with mock.patch('chat.ask') as ask:
     empty = send(summary_url, {'today': '2026-11-09'}).json()
     assert empty['taskCount'] == 0 and 'No active' in empty['text']
+    assert send(progress_url, {'text': said}).status_code == 400  # nothing to update: no AI call
     ask.assert_not_called()
 # Budgeted by context size, not task count: 150 valid tasks of maximum notes and checklists in Chinese (about 5 MB)
 # are shortlisted part by part, and every model call fits the configured context window with room for the reply.

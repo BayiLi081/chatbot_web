@@ -65,7 +65,7 @@ assert sent[1]["messages"] == [
 ], sent[1]["messages"]
 assert sent[0]["think"] == chat.THINK and "tools" not in sent[0]
 
-assert c.get("/api/chats").json() == [{"id": cid, "title": "what is this?", "category": "misc", "summary": False, "project": None,
+assert c.get("/api/chats").json() == [{"id": cid, "title": "what is this?", "notesLock": None, "category": "misc", "summary": False, "project": None,
                                        "ephemeral": False, "near_limit": False}]
 # the Compact button turns on near the context window, and compacting turns it off again
 big = [{"role": "user", "content": "x" * (chat.COMPACT_AT * 4 + 4)}]

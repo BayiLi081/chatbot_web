@@ -6,6 +6,7 @@
 <title>PAI — Personal Assistant AI</title>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script><!-- MP3 encoder for Notes voice recordings -->
 <style>
   /* Every colour comes from these tokens; --accent marks primary actions, selection, focus and today.
      Surfaces are frosted glass over a soft ambient backdrop: --surface for panels and cards, --surface-strong for layers
@@ -357,6 +358,11 @@
   .event-editor .cal-ai input { flex:1; min-width:0; }
   .event-editor .actions { justify-content:flex-end; margin-top:20px; }
   .event-editor [data-delete] { margin-right:auto; }  /* destructive action apart from Cancel and Save */
+  .todo-progress { width:780px; }
+  .todo-progress table { width:100%; margin-top:16px; font-size:13px; }
+  .todo-progress td { vertical-align:top; overflow-wrap:anywhere; }
+  .todo-progress td:nth-child(3) { white-space:pre-wrap; color:var(--muted); }
+  .todo-progress td textarea { width:100%; min-width:200px; }
   @media(max-width:700px) { .calendar { padding:12px; } .cal-grid { min-width:600px; } .cal-scroll { overflow:auto; } }
 
   /* to-do */
@@ -438,6 +444,7 @@
   .notes-nav button.sub { padding-left:30px; font-size:13px; }
   .notes-pages { display:flex; flex-direction:column; gap:12px; padding:18px 12px; }
   .notes-pages-top, .notes-pages > .actions { padding:0 6px; }
+  .notes-rec { margin:0; padding:0 6px; font-size:13px; overflow-wrap:anywhere; }
   .notes-pages > .actions > * { padding-inline:12px; }  /* + Page and Ask share one row in the narrow pane */
   .notes-pages h1 { margin:0; font-size:22px; overflow-wrap:anywhere; }
   .notes-where { margin:0; font-size:12px; }
@@ -518,13 +525,16 @@
     <button id="notes" class="nav-btn" type="button" title="Notes: pages organised by project and section, like OneNote"><img class="icon" src="/icons/notebook.svg" alt=""><span>Notes</span></button>
     <button id="writing" class="nav-btn" type="button" title="Writing library: your own writing, so the AI can write in your style"><img class="icon" src="/icons/pen.svg" alt=""><span>Writing library</span></button>
     <button id="emailer" class="nav-btn" type="button" title="Emailer: what an email sent to you means for you, or draft one. Deleted when you leave unless Saved mode is on"><img class="icon" src="/icons/mail.svg" alt=""><span>Emailer</span></button>
+    <button id="aisettings" class="nav-btn" type="button" title="AI settings: Ollama, or an API service such as OpenAI, Azure OpenAI or DeepSeek"><img class="icon" src="/icons/settings.svg" alt=""><span>AI settings</span></button>
   </nav>
   <ul id="chats" class="list" aria-label="Chats by category" data-empty="No chats yet."></ul>
 </aside>
 <section id="stack-projects" class="stack" aria-labelledby="proj-h" hidden>
   <div class="side-row">
     <h2 class="side-h" id="proj-h">Projects</h2>
-    <button id="newproj" class="mini" type="button" title="Create a project of PDFs to ask questions about"><img class="icon" src="/icons/plus.svg" alt=""> New</button>
+    <span class="actions"><button id="newproj" class="mini" type="button" title="Create a project of PDFs to ask questions about"><img class="icon" src="/icons/plus.svg" alt=""> New</button>
+      <button id="importproj" class="mini" type="button" title="Import a project ZIP exported from PAI, for example on another computer"><img class="icon" src="/icons/upload.svg" alt=""> Import</button></span>
+    <input id="importproj-file" type="file" accept=".zip,application/zip" hidden>
   </div>
   <ul id="projects" class="list" data-empty="No projects yet."></ul>
 </section>
@@ -587,6 +597,8 @@ const log = $('#log'), input = $('#input'), sendBtn = $('#send');
 const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1];
 let chatId = null, images = [], textFiles = [], controller = null, chatList = [], projects = [], currentProject = null, currentWritingStyle = false;
 let currentEmailer = false, emailerSaved = false;  // an Emailer chat, and whether Saved mode keeps it after the user leaves
+let currentNotesAsk = false;  // a new chat from Notes Ask: the model may read the project files its notes link to
+let projectNames = [];  // [{name, todos, notes}]: one project list shared by the Projects panel, To-do and Notes
 const emailerName = () => { try { return localStorage.getItem('emailerName') ?? ''; } catch { return ''; } };  // per browser
 // leaving an unsaved Emailer chat (another view, a reload, a closed tab) deletes it; every view switch calls this
 function leaveEmailer() {
@@ -652,18 +664,21 @@ const showConfirm = msg => modal(msg, {cancel: true});
 const showPrompt = msg => modal(msg, {cancel: true, field: true});
 
 async function loadList() {
-  [chatList, projects] = await Promise.all([fetch('/api/chats').then(r => r.json()), fetch('/api/projects').then(r => r.json())]);
+  [chatList, projects, projectNames] = await Promise.all(['/api/chats', '/api/projects', '/api/project-names'].map(u => fetch(u).then(r => r.json())));
   // project chats sit under their project; chats of a deleted project fall back to their category
   const items = list => list.flatMap(p => {
     const li = document.createElement('li');
     li.innerHTML = '<button class="title" type="button"></button>';
     setIconLabel(li.firstChild, projectIcon(p), p.name);
-    li.firstChild.onclick = () => showProject(p.id);
-    const chats = chatList.filter(c => c.project === p.id).map(chatItem);
+    // a project so far only in To-do or Notes gets its papers page on first open
+    li.firstChild.onclick = () => p.id ? showProject(p.id) : addProject(p.name, 'project');
+    const chats = p.id ? chatList.filter(c => c.project === p.id).map(chatItem) : [];
     chats.forEach(c => c.classList.add('sub'));
     return [li, ...chats];
   });
-  $('#projects').replaceChildren(...items(projects.filter(p => p.kind !== 'hub')));
+  const pdfProjects = projects.filter(p => p.kind !== 'hub');
+  $('#projects').replaceChildren(...items([...pdfProjects, ...projectNames.filter(n => !pdfProjects.some(p => p.name === n.name))]
+    .sort((a, b) => a.name.localeCompare(b.name))));
   $('#hubs').replaceChildren(...items(projects.filter(p => p.kind === 'hub')));
   $('#chats').replaceChildren(...Object.entries(CATS).flatMap(([cat, label]) => {
     const chats = chatList.filter(c => c.category === cat && !projectName(c.project) && !c.ephemeral);
@@ -693,11 +708,12 @@ function chatItem(c) {
   li.className = c.id === chatId ? 'active' : '';
   li.innerHTML = '<button class="title" type="button"></button><button class="del" type="button" aria-label="Delete chat" title="Delete"><img class="icon" src="/icons/close.svg" alt=""></button>';
   if (c.summary) setIconLabel(li.firstChild, 'summary', c.title.replace(/^📝\s*/, ''));
+  else if (c.notesLock) setIconLabel(li.firstChild, 'lock', c.title);
   else li.firstChild.textContent = c.title;
-  li.firstChild.onclick = () => openChat(c.id);
+  li.firstChild.onclick = () => openChat(c.id, c.id === chatId ? null : c.notesLock);  // the open chat is already unlocked
   li.lastChild.onclick = async () => {
     if (!await showConfirm(`Delete "${c.title}"?`)) return;
-    const res = await fetch(`/api/chats/${c.id}`, {method: 'DELETE', headers: {'X-CSRFToken': csrf}});
+    const res = await fetch(`/api/chats/${c.id}`, {method: 'DELETE', headers: notesHeaders()});  // a protected chat: only while open
     if (!res.ok) return showAlert(await errorOf(res));
     c.id === chatId ? newChat() : loadList();
   };
@@ -753,17 +769,19 @@ async function installSkill(text, replace = false) {
 
 // every view switch cancels the previous one's loading, so a slow response can't paint over the view the user went to next
 let navController = new AbortController();
-function navigate() {
+let chatNotesLock = null;  // the protected Notes project whose notes the open chat holds; leaving it locks it again
+function navigate(keep = false) {  // keep: reloading the open chat (e.g. after Compact) keeps its unlock
   leaveEmailer();
-  if (document.querySelector('.notes-app')) notesRelock();
+  if (document.querySelector('.notes-app') || (chatNotesLock && !keep)) notesRelock();
+  if (!keep) chatNotesLock = null;
   navController.abort();
   navController = new AbortController();
   return navController.signal;
 }
 // a view's JSON; null once the user has navigated elsewhere (the request is cancelled). Throws the server's error otherwise
-async function loadView(url, signal) {
+async function loadView(url, signal, headers) {
   try {
-    const res = await fetch(url, {signal});
+    const res = await fetch(url, {signal, headers});
     if (!res.ok) throw Error(await errorOf(res));
     return await res.json();
   } catch (e) {
@@ -890,9 +908,9 @@ async function showProject(pid) {
   chatId = null;
   currentProject = null;
   setView(false);
-  let p;
+  let p, names;
   try {
-    p = await loadView(`/api/projects/${pid}`, signal);
+    [p, names] = await Promise.all([loadView(`/api/projects/${pid}`, signal), loadView('/api/project-names', signal)]);
   } catch (e) {
     showAlert(e.message);
     return newChat();
@@ -914,6 +932,7 @@ async function showProject(pid) {
       ${hub ? '' : '<button type="button" class="mini" data-act="convert"><img class="icon" src="/icons/book.svg" alt=""> Convert to learning hub</button>'}
       <button type="button" class="mini danger" data-act="delete">Delete ${noun}</button>
     </p>
+    ${hub ? '' : '<p class="actions" data-linked></p>'}
     <input type="file" accept=".pdf,.txt,.md,.html,.htm,.epub" multiple hidden>
     <p class="muted" role="status"></p>
     ${hub ? `<h2>Sub-themes and topic graph</h2>
@@ -933,6 +952,22 @@ async function showProject(pid) {
     <h2>Documents (${p.docs.length} of ${p.max_docs})</h2>
     <ul class="docs"></ul>`;
   setIconLabel(view.querySelector('h1'), projectIcon(p), p.name);
+  if (!hub) {  // the same project's to-dos and notes, matched by name
+    const n = names.find(x => x.name === p.name) ?? {todos: 0, notes: 0, events: 0}, link = (iconName, text, open) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'mini'; b.onclick = open;
+      setIconLabel(b, iconName, text);
+      return b;
+    };
+    view.querySelector('[data-linked]').append(
+      link('todo', `To-dos (${n.todos} open)`, () => { todoView = 'project'; todoProject = p.name; showTodos(); }),
+      link('notebook', `Notes (${n.notes} page${n.notes === 1 ? '' : 's'})`, () => {
+        notesProject = p.name; notesSection = null; notesPageId = null; notesQuery = ''; showNotes();
+      }),
+      link('calendar', `Calendar (${n.events} event${n.events === 1 ? '' : 's'})`, () => { calProject = p.name; showCalendar(); }),
+      link('download', 'Export project', () => exportProject(p.name)));
+    view.querySelector('[data-linked]').lastChild.title = 'Papers, chats, to-dos, notes, files and calendar events as one ZIP, to import on another computer. A password-protected project gives a ZIP locked with its password.';
+  }
   for (const d of p.docs) {
     const a = document.createElement('a');
     a.href = `/api/projects/${pid}/docs/${d.id}`;
@@ -1188,11 +1223,19 @@ function splitOptions(text) {
   return [text.replace(m[0], '').trim(), choices];
 }
 
-async function openChat(id) {
-  const signal = navigate();
+async function openChat(id, lock = null) {
+  // a chat holding notes from a password-protected project opens, like the project, only with its password
+  const password = lock && await modal(`Password for ${lock}`, {cancel: true, field: true, password: true});
+  if (lock && !password) return;
+  const signal = navigate(id === chatId);
   let chat;
   try {
-    chat = await loadView(`/api/chats/${id}`, signal);
+    if (lock) {
+      const {key} = await notesRequest('/api/notes/unlock', 'POST', {project: lock, password});
+      if (signal.aborted) return fetch('/api/notes/unlock', {method: 'DELETE', headers: {...JSON_HEADERS, 'X-Notes-Keys': key}, keepalive: true});
+      notesKeys[lock] = key; chatNotesLock = lock;
+    }
+    chat = await loadView(`/api/chats/${id}`, signal, notesHeaders());
   } catch (e) {
     return showAlert(`Could not open this chat: ${e.message}`);
   }
@@ -1203,6 +1246,7 @@ async function openChat(id) {
   currentProject = projectName(chat.project) ? chat.project : null;
   currentWritingStyle = chat.writingStyle === true;
   currentEmailer = chat.emailer === true;
+  currentNotesAsk = chat.notesAsk === true;
   emailerSaved = !chat.ephemeral;
   if (currentEmailer) $('#ename').value = chat.emailerName || emailerName();
   setView(true);
@@ -1228,6 +1272,7 @@ async function openChat(id) {
     }
     if (m.role === 'tool') addChip(bot, ...('graph' in m ? ['graph', 'Searched graph: ' + m.graph]
       : 'search' in m ? ['file', 'Searched passages: ' + m.search]
+      : 'noteFile' in m ? ['file', 'Read file: ' + m.noteFile]
       : m.papers ? ['paper', 'Read all paper overviews'] : ['skill', 'Using skill: ' + m.skill]));
     else { content += m.content; thinking += m.thinking ?? ''; render(bot, content, thinking); }
   }
@@ -1243,6 +1288,7 @@ function newChat(project = null, writingStyle = false, emailer = false) {
   currentProject = project;
   currentWritingStyle = writingStyle;
   currentEmailer = emailer;
+  currentNotesAsk = false;
   emailerSaved = false;
   if (emailer) $('#ename').value = emailerName();
   setView(true);  // keeps the current category, so "New chat" from a Work chat starts another Work chat
@@ -1274,7 +1320,7 @@ function showSummary(cat) {
       <div class="indent pick"></div>
     </fieldset>
     <button class="primary">Generate summary</button>`;
-  for (const c of chatList.filter(c => c.category === cat && !c.summary)) {
+  for (const c of chatList.filter(c => c.category === cat && !c.summary && !c.notesLock)) {  // the server leaves those out too
     const label = document.createElement('label');
     label.innerHTML = '<input type="checkbox" name="chat"> ';
     label.firstChild.value = c.id;
@@ -1675,7 +1721,7 @@ async function compactChat(focus = '') {
   btn.disabled = true;
   btn.classList.add('dots');  // pulses the icon while the model summarises
   try {
-    const res = await fetch(`/api/chats/${chatId}/compact`, {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({focus})});
+    const res = await fetch(`/api/chats/${chatId}/compact`, {method: 'POST', headers: notesHeaders(), body: JSON.stringify({focus})});
     if (!res.ok) showAlert(await errorOf(res));
     else await openChat(chatId);
   } finally {
@@ -1706,7 +1752,7 @@ async function send() {
   input.value = ''; autosize();
   leaveWelcome();
   addMessage('user', text, imgs, '', docs, picked);
-  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject, docs: picked, writingStyle: currentWritingStyle,
+  await streamReply(`/api/chats/${chatId}/send`, {text, images: imgs, files: docs, category: $('#cat').value, project: currentProject, docs: picked, writingStyle: currentWritingStyle, notesAsk: currentNotesAsk,
     ...(currentEmailer && {emailer: true, saved: emailerSaved, emailerName: $('#ename').value.trim()})});
 }
 
@@ -1721,7 +1767,8 @@ async function streamReply(url, body) {
   setBusy(true);
   let content = '', thinking = '';
   try {
-    const res = await fetch(url, {method: 'POST', signal: controller.signal, headers: JSON_HEADERS, body: JSON.stringify(body)});
+    // unlock keys let a Notes Ask chat read files cited from a locked project while it stays unlocked
+    const res = await fetch(url, {method: 'POST', signal: controller.signal, headers: notesHeaders(), body: JSON.stringify(body)});
     if (!res.ok) throw new Error(await errorOf(res));
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = '';
@@ -1738,6 +1785,7 @@ async function streamReply(url, body) {
         if ('graph' in d) addChip(bot, 'graph', 'Searched graph: ' + d.graph);
         if (d.papers) addChip(bot, 'paper', 'Read all paper overviews');
         if ('search' in d) addChip(bot, 'file', 'Searched passages: ' + d.search);
+        if ('noteFile' in d) addChip(bot, 'file', 'Read file: ' + d.noteFile);
         if (d.evidence) { bot.evidence = d.evidence; renderSources(bot); }
         content += d.message?.content ?? '';
         thinking += d.message?.thinking ?? '';
@@ -1823,15 +1871,57 @@ input.onpaste = e => addFiles(e.clipboardData.files);
 $('#attach').onclick = () => $('#file').click();
 $('#file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 $('#new').onclick = () => newChat();  // not newChat directly: it would receive the click event as the project
-const createProject = kind => async () => {
-  const name = await showPrompt(kind === 'hub' ? 'Learning hub name (e.g. the review topic)' : 'Project name');
-  if (!name?.trim()) return;
+async function addProject(name, kind) {
   const res = await fetch('/api/projects', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({name, kind})});
   if (!res.ok) return showAlert(await errorOf(res));
   showProject((await res.json()).id);
+}
+const createProject = kind => async () => {
+  const name = await showPrompt(kind === 'hub' ? 'Learning hub name (e.g. the review topic)' : 'Project name');
+  if (name?.trim()) addProject(name, kind);
 };
 $('#newproj').onclick = createProject('project');
 $('#newhub').onclick = createProject('hub');
+// Project ZIPs: for a password-protected project the server answers 401, and the request is sent again with its password
+async function projectArchive(url, request, label) {
+  let password;
+  for (;;) {
+    const r = await fetch(url, {method: 'POST', ...request(password)});
+    if (r.status === 401 && password === undefined) {
+      password = await modal(`${label} is password-protected. Enter its password:`, {cancel: true, field: true, password: true});
+      if (!password) return null;
+      continue;
+    }
+    if (!r.ok) throw Error(await errorOf(r));
+    return r;
+  }
+}
+async function exportProject(name) {  // everything under the project's name, to import on another computer
+  try {
+    const r = await projectArchive('/api/project-export', password => ({headers: JSON_HEADERS, body: JSON.stringify({name, password})}), name);
+    if (r) notesKeepLocally(await r.blob(), `${name} - PAI project.zip`);
+  } catch (e) { showAlert('Export failed: ' + e.message); }
+}
+$('#importproj').onclick = () => $('#importproj-file').click();
+$('#importproj-file').onchange = async e => {
+  const file = e.target.files[0], button = $('#importproj');
+  e.target.value = '';
+  if (!file) return;
+  button.disabled = true;
+  try {
+    const r = await projectArchive('/api/project-import', password => {
+      const body = new FormData();
+      body.append('file', file);
+      if (password) body.append('password', password);
+      return {headers: {'X-CSRFToken': csrf}, body};
+    }, file.name);
+    if (!r) return;
+    const {name, id} = await r.json();
+    await loadList();
+    if (id) showProject(id); else showAlert(`Imported the project ${name}.`);
+  } catch (err) { showAlert('Import failed: ' + err.message); }
+  finally { button.disabled = false; }
+};
 $('#lib').onclick = showLibrary;
 $('#compact').onclick = () => compactChat();
 function updateHandoff() {
@@ -1855,7 +1945,7 @@ async function showHandoff() {
     e.preventDefault();if(busy)return;
     busy=true;generate.disabled=true;generate.textContent='Generating…';status.textContent='Preparing the conversation summary and unresolved question…';
     try {
-      const r=await fetch(`/api/chats/${sourceChatId}/handoff`,{method:'POST',headers:JSON_HEADERS,signal:request.signal,body:JSON.stringify({focus:form.elements.focus.value})});
+      const r=await fetch(`/api/chats/${sourceChatId}/handoff`,{method:'POST',headers:notesHeaders(),signal:request.signal,body:JSON.stringify({focus:form.elements.focus.value})});
       if(!r.ok)throw Error(await errorOf(r));
       const data=await r.json();if(!d.isConnected)return;
       form.elements.prompt.value=data.prompt;copy.textContent='Copy prompt';result.hidden=false;
@@ -1882,7 +1972,7 @@ $('#skillfile').onchange = async e => {
 $('#cat').onchange = async () => {
   const saved = chatList.find(c => c.id === chatId);
   if (!saved) return;  // unsaved new chat: the category goes with its first message
-  const res = await fetch(`/api/chats/${chatId}`, {method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({category: $('#cat').value})});
+  const res = await fetch(`/api/chats/${chatId}`, {method: 'PATCH', headers: notesHeaders(), body: JSON.stringify({category: $('#cat').value})});
   if (!res.ok) { showAlert(await errorOf(res)); $('#cat').value = saved.category; }
   loadList();
 };
@@ -2030,24 +2120,31 @@ function calTodoEvents(tasks) {
       location:'', description:[task.notes,task.project,task.area,...task.tags].filter(Boolean).join(' ')
     })));
 }
-let calFocus = new Date(), calMode = 'month', calEvents = [], calSearch = '';
+// a project's calendar: its saved events and its dated to-dos; '' is all calendars
+const calInProject=(event,project)=>!project||(event.task?event.task.project:event.project)===project;
+let calFocus = new Date(), calMode = 'month', calEvents = [], calSearch = '', calProject = '';
+// every project has a calendar: the shared list, plus projects that events and to-dos here have just been given
+const calProjects=()=>[...new Set([...projectNames.map(n=>n.name),...calEvents.map(e=>e.project),...todoTasks.filter(t=>!t.trashed).map(t=>t.project),calProject].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
 async function showCalendar() {
   navigate(); chatId = null; currentProject = null; setView(false, 'calendar'); closeStacks();
   const root = document.createElement('div'); root.className = 'calendar'; log.replaceChildren(root);
   root.textContent = 'Loading calendar…';
   try {
-    const [eventsResponse,tasksResponse] = await Promise.all([fetch('/api/calendar'),fetch('/api/todos')]);
-    for(const r of [eventsResponse,tasksResponse])if(!r.ok)throw Error(await errorOf(r));
-    const [events,tasks]=await Promise.all([eventsResponse.json(),tasksResponse.json()]);
-    if(root.isConnected){calEvents=events;todoTasks=tasks;renderCalendar(root);}
+    const responses = await Promise.all([fetch('/api/calendar'),fetch('/api/todos'),fetch('/api/project-names')]);
+    for(const r of responses)if(!r.ok)throw Error(await errorOf(r));
+    const [events,tasks,names]=await Promise.all(responses.map(r=>r.json()));
+    if(root.isConnected){calEvents=events;todoTasks=tasks;projectNames=names;renderCalendar(root);}
   } catch(e) { if (root.isConnected) { root.textContent = 'Could not load calendar. '; const retry = document.createElement('button'); retry.className = 'ghost'; retry.textContent = 'Retry'; retry.onclick = showCalendar; root.append(retry); } }
 }
 function renderCalendar(root) {
-  root.innerHTML = `<div class="cal-toolbar"><button type="button" class="primary cal-create"><img class="icon" src="/icons/plus.svg" alt=""> Create</button><button type="button" class="ghost" data-step="0">Today</button><button type="button" class="ghost" data-step="-1" aria-label="Previous period">‹</button><button type="button" class="ghost" data-step="1" aria-label="Next period">›</button><h1></h1><select aria-label="Calendar view"><option value="month">Month</option><option value="week">Week</option><option value="day">Day</option><option value="agenda">Agenda</option></select></div><div class="cal-sub"><input type="search" placeholder="Search events" aria-label="Search events"><span></span><span class="cal-legend">To-do date</span><span class="cal-legend deadline">Deadline</span></div><div class="cal-scroll"></div>`;
+  root.innerHTML = `<div class="cal-toolbar"><button type="button" class="primary cal-create"><img class="icon" src="/icons/plus.svg" alt=""> Create</button><button type="button" class="ghost" data-step="0">Today</button><button type="button" class="ghost" data-step="-1" aria-label="Previous period">‹</button><button type="button" class="ghost" data-step="1" aria-label="Next period">›</button><h1></h1><select aria-label="Calendar view"><option value="month">Month</option><option value="week">Week</option><option value="day">Day</option><option value="agenda">Agenda</option></select><select aria-label="Calendar" data-cal-project></select></div><div class="cal-sub"><input type="search" placeholder="Search events" aria-label="Search events"><span></span><span class="cal-legend">To-do date</span><span class="cal-legend deadline">Deadline</span></div><div class="cal-scroll"></div>`;
   root.querySelector('h1').textContent = calFocus.toLocaleDateString(undefined,{month:'long',year:'numeric',...(calMode==='day'?{day:'numeric'}:{})});
-  root.querySelector('.cal-sub span').textContent = `Local calendar · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+  root.querySelector('.cal-sub span').textContent = `${calProject ? calProject + ' calendar' : 'All calendars'} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   root.querySelector('select').value = calMode;
   root.querySelector('select').onchange = e => { calMode=e.target.value; renderCalendar(root); };
+  const which=root.querySelector('[data-cal-project]');
+  which.append(new Option('All calendars',''),...calProjects().map(p=>new Option(p,p)));
+  which.value=calProject; which.onchange=()=>{ calProject=which.value; renderCalendar(root); };
   const search=root.querySelector('input'); search.value=calSearch;
   search.oninput=()=>{ calSearch=search.value; drawDays(); };
   root.querySelector('.cal-create').onclick=()=>editCalEvent(root,null,calFocus);
@@ -2064,7 +2161,7 @@ function renderCalendar(root) {
     const grid=document.createElement('div'); grid.className=calMode==='agenda'?'cal-agenda':'cal-grid';
     if(calMode==='day') grid.style.gridTemplateColumns='1fr';
     if(calMode!=='agenda') for(let i=0;i<(calMode==='day'?1:7);i++) { const h=document.createElement('div'); h.className='cal-heading'; h.textContent=calAdd(start,i).toLocaleDateString(undefined,{weekday:'short'}); grid.append(h); }
-    const visibleEvents=[...calEvents.flatMap(e=>calOccurrences(e,start,calAdd(start,count))),...calTodoEvents(todoTasks)];
+    const visibleEvents=[...calEvents.flatMap(e=>calOccurrences(e,start,calAdd(start,count))),...calTodoEvents(todoTasks)].filter(e=>calInProject(e,calProject));
     let matches=0;
     for(let i=0;i<count;i++) {
       const date=calAdd(start,i), key=calDate(date), next=calDate(calAdd(date,1));
@@ -2097,10 +2194,11 @@ function renderCalendar(root) {
 }
 function editCalEvent(root,event,date=new Date()) {
   const d=document.createElement('dialog'); d.className='event-editor';
-  d.innerHTML=`<form><h2></h2>${event?'':'<div class="cal-ai"><input name="ai" maxlength="2000" aria-label="Describe the event for AI" placeholder="Describe it, e.g. lunch with Mei next Fri 1pm at Tiong Bahru"><button type="button" class="ghost" data-ai>Fill with AI</button></div><p class="cal-ai-note muted" aria-live="polite"></p>'}<label>Title<input name="title" required maxlength="200" placeholder="Add title"></label><label class="cal-check"><input type="checkbox" name="allDay"> All day</label><label>Starts<input name="start" required type="datetime-local"></label><label>Ends <span class="end-hint"></span><input name="end" required type="datetime-local"></label><label>Repeat<select name="repeat"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><label data-repeat-calendar hidden>Repeat calendar<select name="repeatCalendar"><option value="gregorian">Gregorian (公曆)</option><option value="chinese">Chinese lunar (農曆)</option></select></label><div class="cal-lunar-pick" data-lunar-date hidden><label data-lunar-month>農曆 month<select name="lunarMonth">${calLunarMonths.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></label><label>農曆 day<select name="lunarDay">${Array.from({length:30},(_,i)=>`<option value="${i+1}">${calLunarDayName(i+1)}</option>`).join('')}</select></label></div><label data-repeat-until hidden>Repeat until (optional, Gregorian date)<input name="repeatUntil" type="date"></label><p class="cal-repeat-note muted" aria-live="polite"></p><label>Location<input name="location" maxlength="1000" placeholder="Add location"></label><label>Description<textarea name="description" rows="3" maxlength="10000"></textarea></label><label>Color<select name="color"><option value="blue">Blue</option><option value="green">Green</option><option value="purple">Purple</option><option value="orange">Orange</option><option value="red">Red</option></select></label><p role="alert"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Delete</button><button type="button" class="ghost" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div></form>`;
+  d.innerHTML=`<form><h2></h2>${event?'':'<div class="cal-ai"><input name="ai" maxlength="2000" aria-label="Describe the event for AI" placeholder="Describe it, e.g. lunch with Mei next Fri 1pm at Tiong Bahru"><button type="button" class="ghost" data-ai>Fill with AI</button></div><p class="cal-ai-note muted" aria-live="polite"></p>'}<label>Title<input name="title" required maxlength="200" placeholder="Add title"></label><label class="cal-check"><input type="checkbox" name="allDay"> All day</label><label>Starts<input name="start" required type="datetime-local"></label><label>Ends <span class="end-hint"></span><input name="end" required type="datetime-local"></label><label>Repeat<select name="repeat"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><label data-repeat-calendar hidden>Repeat calendar<select name="repeatCalendar"><option value="gregorian">Gregorian (公曆)</option><option value="chinese">Chinese lunar (農曆)</option></select></label><div class="cal-lunar-pick" data-lunar-date hidden><label data-lunar-month>農曆 month<select name="lunarMonth">${calLunarMonths.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></label><label>農曆 day<select name="lunarDay">${Array.from({length:30},(_,i)=>`<option value="${i+1}">${calLunarDayName(i+1)}</option>`).join('')}</select></label></div><label data-repeat-until hidden>Repeat until (optional, Gregorian date)<input name="repeatUntil" type="date"></label><p class="cal-repeat-note muted" aria-live="polite"></p><label>Location<input name="location" maxlength="1000" placeholder="Add location"></label><label>Description<textarea name="description" rows="3" maxlength="10000"></textarea></label><label>Project<input name="project" maxlength="120" list="cal-project-options" placeholder="None: shown in All calendars only"><datalist id="cal-project-options"></datalist></label><label>Color<select name="color"><option value="blue">Blue</option><option value="green">Green</option><option value="purple">Purple</option><option value="orange">Orange</option><option value="red">Red</option></select></label><p role="alert"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Delete</button><button type="button" class="ghost" data-cancel>Cancel</button><button class="primary" type="submit">Save</button></div></form>`;
   const f=d.querySelector('form'), fields=f.elements;
   d.querySelector('h2').textContent=event?.recurrence?.frequency && event.recurrence.frequency!=='none'?'Edit recurring series':event?'Edit event':'New event';
-  const defaults={title:'',start:calDate(date)+'T09:00',end:calDate(date)+'T10:00',location:'',description:'',color:'blue',allDay:false};
+  const defaults={title:'',start:calDate(date)+'T09:00',end:calDate(date)+'T10:00',location:'',description:'',color:'blue',allDay:false,project:calProject};
+  d.querySelector('#cal-project-options').append(...calProjects().map(p=>new Option(p,p)));
   for(const [k,v] of Object.entries(event||defaults)) if(fields[k]) { if(k==='allDay') fields[k].checked=v; else fields[k].value=v; }
   function types(convert=false) {
     const all=fields.allDay.checked;
@@ -2189,11 +2287,14 @@ function editCalEvent(root,event,date=new Date()) {
   f.onsubmit=e=>{e.preventDefault(); const body=Object.fromEntries(new FormData(f)); body.allDay=fields.allDay.checked; body.recurrence={frequency:fields.repeat.value,calendar:fields.repeatCalendar.value,until:fields.repeat.value==='none'?'':fields.repeatUntil.value}; delete body.repeat; delete body.repeatCalendar; delete body.repeatUntil; delete body.ai; delete body.lunarMonth; delete body.lunarDay; if(body.end<=body.start){d.querySelector('[role=alert]').textContent='End must be after start.';return;} persist(event?'PUT':'POST',body);};
   d.onclose=()=>d.remove(); document.body.append(d); d.showModal(); fields.title.focus();
 }
-$('#calendar').onclick=showCalendar;
+$('#calendar').onclick=()=>{ calProject=''; showCalendar(); };  // the sidebar opens all calendars
 const TODO_LISTS = {inbox:['inbox','Inbox'],today:['star','Today'],upcoming:['calendar','Upcoming'],anytime:['layers','Anytime'],someday:['clock','Someday'],daystreak:['hourglass','Daystreak'],logbook:['check','Logbook'],trash:['trash','Trash']};  // [icon, name]
 let todoTasks=[], todoView='inbox', todoProject='', todoQuery='';
 const todoNotesOpen=new Set();  // ids of to-dos whose notes are unfolded, kept across redraws
+const todoProgressOpen=new Set();
 const todoToday=()=>calDate(new Date());
+// the shared project list (also in Notes and the Projects panel), plus any project a to-do here has just been given
+const todoProjectNames=()=>[...new Set([...projectNames.map(n=>n.name),...todoTasks.filter(t=>!t.trashed&&t.project).map(t=>t.project)])].sort((a,b)=>a.localeCompare(b));
 function todoMatches(task,view,today=todoToday(),project='') {
   if(view==='trash') return task.trashed;
   if(task.trashed) return false;
@@ -2212,10 +2313,19 @@ async function todoRequest(id,method,body) {
   if(index<0)todoTasks.push(saved);else todoTasks[index]=saved;
   return saved;
 }
+function renderTodoDetail(body,task,label,value,openSet,query) {
+  if(!value)return;
+  const detail=document.createElement('details');detail.className='todo-notes';
+  detail.innerHTML=`<summary>${label}</summary><div class="md"></div>`;detail.lastChild.innerHTML=md(value);
+  detail.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener';});
+  detail.open=openSet.has(task.id)||(!!query&&value.toLowerCase().includes(query));
+  detail.ontoggle=()=>detail.open?openSet.add(task.id):openSet.delete(task.id);
+  body.append(detail);
+}
 let todoWeekly=null, todoWeeklyLoading=false, todoWeeklyError='';
 function renderTodoWeekly(root) {
   const box=root.querySelector('.todo-weekly'); if(!box)return;
-  box.innerHTML='<h2><img class="icon" src="/icons/summary.svg" alt=""> Your week ahead</h2><p class="todo-weekly-dates"></p><div class="md"></div><div class="actions"><button type="button" class="mini" data-regenerate></button></div><p class="todo-weekly-status" role="status"></p>';
+  box.innerHTML='<h2><img class="icon" src="/icons/summary.svg" alt=""> Your week ahead</h2><p class="todo-weekly-dates"></p><div class="md"></div><div class="actions"><button type="button" class="mini" data-regenerate></button><button type="button" class="mini" data-progress>Update progress with AI</button></div><p class="todo-weekly-status" role="status"></p>';
   const note=box.querySelector('.todo-weekly-dates'), content=box.querySelector('.md');
   if(todoWeekly) {
     note.textContent=`${todoWeekly.from} – ${todoWeekly.through} · Updated ${new Date(todoWeekly.generatedAt*1000).toLocaleString()} · Next automatic refresh ${todoWeekly.nextRefresh}`;
@@ -2230,7 +2340,58 @@ function renderTodoWeekly(root) {
   button.disabled=todoWeeklyLoading;
   button.title='Ask AI to review your current active tasks. Daystreaks are excluded.';
   button.onclick=()=>loadTodoWeekly(root,true);
+  const progress=box.querySelector('[data-progress]');
+  progress.title='Describe your progress in your own words; AI drafts an update for each task, which you approve.';
+  progress.onclick=()=>updateTodoProgress(root);
   box.querySelector('[role=status]').textContent=todoWeeklyLoading?(todoWeekly?'Updating from your current tasks…':''):todoWeeklyError;
+}
+// AI drafts progress entries from what the user types; a task changes only when its row is ticked and the user confirms
+function updateTodoProgress(root) {
+  const d=document.createElement('dialog');d.className='event-editor todo-progress';
+  d.innerHTML='<form><h2>Update progress with AI</h2><label>What have you done, learned or collected?<textarea name="text" rows="4" maxlength="4000" required placeholder="e.g. Finished the slide outline, Mei will review it on Thursday. Found two papers on urban heat for the literature review."></textarea></label><p class="muted">Only this text and the titles and projects of your active tasks are sent to AI. Notes and existing progress are not.</p><div class="actions"><button type="submit" class="ghost" data-draft>Draft updates</button></div><p class="todo-ai-note muted" aria-live="polite"></p><div class="todo-progress-table"></div><p role="alert"></p><div class="actions"><button type="button" class="ghost" data-cancel>Cancel</button><button type="button" class="primary" data-apply disabled>Update tasks</button></div></form>';
+  const f=d.querySelector('form'),note=d.querySelector('.todo-ai-note'),holder=d.querySelector('.todo-progress-table'),alert=d.querySelector('[role=alert]'),draftBtn=d.querySelector('[data-draft]'),apply=d.querySelector('[data-apply]');
+  f.onsubmit=async e=>{
+    e.preventDefault();draftBtn.disabled=apply.disabled=true;holder.replaceChildren();alert.textContent='';note.textContent='Drafting updates…';
+    try {
+      const r=await fetch('/api/todos/progress-draft',{method:'POST',headers:JSON_HEADERS,body:JSON.stringify({text:f.elements.text.value})});
+      if(!r.ok)throw Error(await errorOf(r));
+      const draft=await r.json();
+      note.textContent=draft.updates.length?'Edit or untick any update, then click Update tasks. Nothing changes until you confirm.':'No task matched your description. Name the tasks more clearly and try again.';
+      if(draft.includedTaskCount<draft.taskCount)note.textContent+=` Matched against ${draft.includedTaskCount} of ${draft.taskCount} active tasks.`;
+      if(!draft.updates.length)return;
+      const table=document.createElement('table');
+      table.innerHTML='<thead><tr><th scope="col">Update</th><th scope="col">Task</th><th scope="col">Current progress</th><th scope="col">Progress to add</th></tr></thead><tbody></tbody>';
+      for(const u of draft.updates) {
+        const tr=table.tBodies[0].insertRow(),current=todoTasks.find(t=>t.id===u.id)?.progress||'';tr.dataset.id=u.id;
+        tr.innerHTML='<td><input type="checkbox" checked></td><td></td><td></td><td><textarea rows="3" maxlength="2000"></textarea></td>';
+        tr.cells[1].textContent=u.title+(u.project?` · ${u.project}`:'');
+        tr.cells[2].textContent=current.length>300?'…'+current.slice(-300):current||'None yet';
+        const box=tr.querySelector('textarea');box.value=u.progress;box.setAttribute('aria-label','Progress to add to '+u.title);
+        tr.querySelector('input').setAttribute('aria-label','Update '+u.title);
+      }
+      holder.replaceChildren(table);apply.disabled=false;
+    } catch(err) {note.textContent=err.message;} finally {draftBtn.disabled=false;}
+  };
+  apply.onclick=async()=>{
+    const rows=[...holder.querySelectorAll('tbody tr')].filter(tr=>tr.querySelector('input').checked&&tr.querySelector('textarea').value.trim());
+    if(!rows.length){alert.textContent='Tick at least one update with text.';return;}
+    if(!await showConfirm(`Add the ticked progress to ${rows.length} task${rows.length>1?'s':''}?`))return;
+    apply.disabled=draftBtn.disabled=true;alert.textContent='';
+    let saved=0;
+    try {
+      for(const tr of rows) {
+        // the server's current progress, not this page's copy, so an edit made elsewhere since loading is kept
+        const r=await fetch('/api/todos/'+tr.dataset.id);if(!r.ok)throw Error(await errorOf(r));
+        const {progress}=await r.json();
+        await todoRequest(tr.dataset.id,'PATCH',{progress:[progress,`${todoToday()}: ${tr.querySelector('textarea').value.trim()}`].filter(Boolean).join('\n\n')});
+        saved++;tr.remove();  // a retry after a failure won't add it twice
+      }
+      d.close();
+    } catch(err) {alert.textContent=`Updated ${saved} of ${rows.length} tasks. ${err.message}`;apply.disabled=draftBtn.disabled=false;}
+    finally {if(root.isConnected)renderTodos(root);}
+  };
+  d.querySelector('[data-cancel]').onclick=()=>d.close();
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();f.elements.text.focus();
 }
 async function loadTodoWeekly(root,regenerate=false) {
   if(todoWeeklyLoading)return;
@@ -2247,10 +2408,10 @@ async function showTodos() {
   navigate(); chatId=null; currentProject=null; setView(false, 'todo'); closeStacks();
   const root=document.createElement('div'); root.className='todo-app'; root.textContent='Loading to-dos…'; log.replaceChildren(root);
   try {
-    const responses=await Promise.all([fetch('/api/todos'),fetch('/api/daystreaks')]);
+    const responses=await Promise.all([fetch('/api/todos'),fetch('/api/daystreaks'),fetch('/api/project-names')]);
     for(const r of responses)if(!r.ok)throw Error(await errorOf(r));
-    const [tasks,counters]=await Promise.all(responses.map(r=>r.json()));
-    if(root.isConnected){todoTasks=tasks;daystreaks=counters;renderTodos(root);if(todoView!=='daystreak')loadTodoWeekly(root);}
+    const [tasks,counters,names]=await Promise.all(responses.map(r=>r.json()));
+    if(root.isConnected){todoTasks=tasks;daystreaks=counters;projectNames=names;renderTodos(root);if(todoView!=='daystreak')loadTodoWeekly(root);}
   } catch(e) {
     if(!root.isConnected)return;
     root.textContent='Could not load to-dos. ';
@@ -2271,8 +2432,7 @@ function renderTodos(root) {
     const count=document.createElement('span');count.className='todo-count';count.textContent=key==='daystreak'?daystreaks.length:todoTasks.filter(t=>todoMatches(t,key)).length;
     b.append(label,count);b.onclick=()=>{todoView=key;todoProject='';renderTodos(root);if(key!=='daystreak'&&!todoWeekly)loadTodoWeekly(root);};lists.append(b);
   }
-  const projects=[...new Set(todoTasks.filter(t=>!t.trashed&&t.project).map(t=>t.project))].sort((a,b)=>a.localeCompare(b));
-  for(const project of projects) {
+  for(const project of todoProjectNames()) {
     const b=document.createElement('button');b.type='button';setIconLabel(b,'folder',project);b.className=todoView==='project'&&todoProject===project?'active':'';
     b.onclick=()=>{todoView='project';todoProject=project;renderTodos(root);};root.querySelector('.todo-projects').append(b);
   }
@@ -2280,7 +2440,6 @@ function renderTodos(root) {
   addProject.onclick=async()=>{const name=await showPrompt('Project name');if(name?.trim())editTodo(root,null,{project:name.trim()});};root.querySelector('.todo-projects').append(addProject);
   if(todoView==='daystreak'){renderDaystreaks(root);return;}
   const search=root.querySelector('input[type=search]');search.value=todoQuery;search.oninput=()=>{todoQuery=search.value;drawTasks();};
-  root.querySelector('[data-new]').disabled = Object.hasOwn(notesLocks, notesProject) && !notesKeys[notesProject];
   root.querySelector('[data-new]').onclick=()=>editTodo(root);
   const quick=root.querySelector('.todo-quick');quick.hidden=['logbook','trash'].includes(todoView);
   quick.onsubmit=async e=>{
@@ -2292,7 +2451,7 @@ function renderTodos(root) {
   function drawTasks() {
     const holder=root.querySelector('.todo-items');holder.replaceChildren();
     const query=todoQuery.toLowerCase();
-    let tasks=todoTasks.filter(t=>todoMatches(t,todoView,todoToday(),todoProject)&&[t.title,t.notes,t.project,t.area,...t.tags,...t.checklist.map(i=>i.text)].join(' ').toLowerCase().includes(query));
+    let tasks=todoTasks.filter(t=>todoMatches(t,todoView,todoToday(),todoProject)&&[t.title,t.notes,t.progress,t.project,t.area,...t.tags,...t.checklist.map(i=>i.text)].join(' ').toLowerCase().includes(query));
     const group=t=>todoView==='today'?(t.evening?'This evening':'Today'):todoView==='upcoming'?['when','deadline'].map(k=>t[k]).filter(d=>d&&d>todoToday()).sort()[0]:todoView==='logbook'?new Date(t.completedAt*1000).toLocaleDateString():t.project||'To-dos';
     tasks.sort((a,b)=>todoView==='logbook'?b.completedAt-a.completedAt:group(a).localeCompare(group(b))||Number(a.evening)-Number(b.evening)||a.createdAt-b.createdAt);
     if(todoView==='today')tasks.sort((a,b)=>Number(a.evening)-Number(b.evening));
@@ -2329,14 +2488,8 @@ function renderTodos(root) {
         });
         body.append(checklist);
       }
-      if(task.notes) {  // folded under the title, as Markdown; a search that matches the notes unfolds them
-        const notes=document.createElement('details');notes.className='todo-notes';
-        notes.innerHTML='<summary>Notes</summary><div class="md"></div>';notes.lastChild.innerHTML=md(task.notes);
-        notes.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener';});  // never navigate away from the list
-        notes.open=todoNotesOpen.has(task.id)||(!!query&&task.notes.toLowerCase().includes(query));
-        notes.ontoggle=()=>notes.open?todoNotesOpen.add(task.id):todoNotesOpen.delete(task.id);
-        body.append(notes);
-      }
+      renderTodoDetail(body,task,'Notes',task.notes,todoNotesOpen,query);
+      renderTodoDetail(body,task,'Progress & collected information',task.progress,todoProgressOpen,query);
       row.append(check,body);
       if(task.trashed){const restore=document.createElement('button');restore.type='button';restore.className='mini';restore.textContent='Restore';restore.onclick=async()=>{restore.disabled=true;try{await todoRequest(task.id,'PATCH',{trashed:false});if(root.isConnected)renderTodos(root);}catch(e){restore.disabled=false;root.querySelector('.todo-status').textContent=e.message;}};row.append(restore);}
       holder.append(row);
@@ -2346,20 +2499,38 @@ function renderTodos(root) {
 }
 function todoDefaults() {
   const status=todoView==='today'||todoView==='upcoming'?'scheduled':['anytime','someday'].includes(todoView)?todoView:todoView==='project'?'anytime':'inbox';
-  return {title:'',notes:'',status,when:status==='scheduled'?calDate(calAdd(new Date(),todoView==='upcoming'?1:0)):'',deadline:'',evening:false,project:todoView==='project'?todoProject:'',area:'',tags:[],checklist:[],completed:false,trashed:false};
+  return {title:'',notes:'',progress:'',status,when:status==='scheduled'?calDate(calAdd(new Date(),todoView==='upcoming'?1:0)):'',deadline:'',evening:false,project:todoView==='project'?todoProject:'',area:'',tags:[],checklist:[],completed:false,trashed:false};
 }
 function editTodo(root,task,overrides={}) {
   const data={...todoDefaults(),...task,...overrides};
   const d=document.createElement('dialog');d.className='event-editor todo-editor';
-  d.innerHTML=`<form><h2></h2><label class="cal-check" data-completed><input name="completed" type="checkbox"> Completed</label><label>Title<input name="title" required maxlength="300" placeholder="What needs to get done?"></label><label>Notes<textarea name="notes" rows="3" maxlength="20000" placeholder="Add details… Markdown works: **bold**, - lists, [links](https://…)"></textarea></label><label>When<select name="status"><option value="inbox">Inbox</option><option value="anytime">Anytime</option><option value="someday">Someday</option><option value="scheduled">On a date…</option></select></label><div class="todo-dates"><label data-when>Start date<input type="date" name="when"></label><label>Deadline (optional)<input type="date" name="deadline"></label></div><label class="cal-check"><input type="checkbox" name="evening"> This evening</label><label>Project<input name="project" maxlength="120" list="todo-project-options" placeholder="Choose or create a project"><datalist id="todo-project-options"></datalist></label><label>Area<input name="area" maxlength="120" placeholder="e.g. Work, Personal, Research"></label><label>Tags (comma separated)<input name="tags" placeholder="e.g. writing, errands"></label><label>Checklist</label><div class="todo-checklist"></div><button type="button" class="mini todo-add-check"><img class="icon" src="/icons/plus.svg" alt=""> Add checklist item</button><p role="alert" class="todo-status"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Move to Trash</button><button type="button" class="ghost" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div></form>`;
+  d.innerHTML=`<form><h2></h2>${task?'':'<label>Describe the to-do for AI<div class="cal-ai"><input name="ai" maxlength="2000" aria-label="Describe the to-do for AI" placeholder="e.g. Prepare the research slides by Friday, ask Mei to review them"><button type="button" class="ghost" data-ai>Fill with AI</button></div></label><p class="todo-ai-note muted" aria-live="polite"></p>'}<label class="cal-check" data-completed><input name="completed" type="checkbox"> Completed</label><label>Title<input name="title" required maxlength="300" placeholder="What needs to get done?"></label><label>Notes<textarea name="notes" rows="3" maxlength="20000" placeholder="Add details… Markdown works: **bold**, - lists, [links](https://…)"></textarea></label><label>Progress & collected information<textarea name="progress" rows="3" maxlength="20000" placeholder="Record what you’ve completed, learned, or still need to do."></textarea></label><label>When<select name="status"><option value="inbox">Inbox</option><option value="anytime">Anytime</option><option value="someday">Someday</option><option value="scheduled">On a date…</option></select></label><div class="todo-dates"><label data-when>Start date<input type="date" name="when"></label><label>Deadline (optional)<input type="date" name="deadline"></label></div><label class="cal-check"><input type="checkbox" name="evening"> This evening</label><label>Project<input name="project" maxlength="120" list="todo-project-options" placeholder="Choose or create a project"><datalist id="todo-project-options"></datalist></label><label>Area<input name="area" maxlength="120" placeholder="e.g. Work, Personal, Research"></label><label>Tags (comma separated)<input name="tags" placeholder="e.g. writing, errands"></label><label>Checklist</label><div class="todo-checklist"></div><button type="button" class="mini todo-add-check"><img class="icon" src="/icons/plus.svg" alt=""> Add checklist item</button><p role="alert" class="todo-status"></p><div class="actions"><button type="button" class="ghost danger" data-delete>Move to Trash</button><button type="button" class="ghost" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div></form>`;
   const f=d.querySelector('form'),fields=f.elements;
   d.querySelector('h2').textContent=task?'Edit to-do':'New to-do';
-  for(const k of ['title','notes','status','when','deadline','project','area'])fields[k].value=data[k];
+  for(const k of ['title','notes','progress','status','when','deadline','project','area'])fields[k].value=data[k];
   fields.tags.value=data.tags.join(', ');fields.evening.checked=data.evening;fields.completed.checked=data.completed;d.querySelector('[data-completed]').hidden=!task;
-  const options=d.querySelector('datalist');[...new Set(todoTasks.filter(t=>t.project&&!t.trashed).map(t=>t.project))].forEach(name=>{const o=document.createElement('option');o.value=name;options.append(o);});
+  const options=d.querySelector('datalist');todoProjectNames().forEach(name=>{const o=document.createElement('option');o.value=name;options.append(o);});
   const schedule=()=>{const scheduled=fields.status.value==='scheduled';d.querySelector('[data-when]').hidden=!scheduled;fields.when.required=scheduled;if(scheduled&&!fields.when.value)fields.when.value=todoToday();};
   fields.status.onchange=schedule;schedule();
   fields.evening.onchange=()=>{if(fields.evening.checked){fields.status.value='scheduled';fields.when.value=todoToday();schedule();}};
+  async function aiDraft() {
+    const text=fields.ai.value.trim(),btn=d.querySelector('[data-ai]'),note=d.querySelector('.todo-ai-note');
+    if(!text)return fields.ai.focus();
+    btn.disabled=true;note.textContent='Drafting the to-do…';
+    try {
+      const r=await fetch('/api/todos/draft',{method:'POST',headers:JSON_HEADERS,body:JSON.stringify({text,today:todoToday()})});
+      if(!r.ok)throw Error(await errorOf(r));
+      const draft=await r.json();
+      for(const k of ['title','notes','status','when','deadline','project','area'])fields[k].value=draft[k];
+      fields.evening.checked=draft.evening;fields.tags.value=draft.tags.join(', ');schedule();
+      d.querySelector('.todo-checklist').replaceChildren();draft.checklist.forEach(i=>addCheck(i));
+      note.textContent='Review the draft, then Save. Nothing is saved until you click Save.';
+    } catch(e) {note.textContent=e.message;} finally {btn.disabled=false;}
+  }
+  if(!task) {
+    d.querySelector('[data-ai]').onclick=aiDraft;
+    fields.ai.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();aiDraft();}};
+  }
   function addCheck(item={text:'',done:false},focus=false) {
     const row=document.createElement('div');row.className='todo-check-item';
     const check=document.createElement('input');check.type='checkbox';check.checked=item.done;check.setAttribute('aria-label','Checklist item completed');
@@ -2376,8 +2547,8 @@ function editTodo(root,task,overrides={}) {
     catch(e){d.querySelector('[role=alert]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}
   }
   del.onclick=()=>persist(task.trashed?'PATCH':'DELETE',task.trashed?{trashed:false}:undefined);
-  f.onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(f));body.evening=fields.evening.checked;body.completed=fields.completed.checked;body.tags=fields.tags.value.split(',').map(t=>t.trim()).filter(Boolean);body.checklist=[...d.querySelectorAll('.todo-check-item')].map(row=>({text:row.querySelector('[type=text]').value.trim(),done:row.querySelector('[type=checkbox]').checked})).filter(i=>i.text);persist(task?'PATCH':'POST',body);};
-  d.onclose=()=>d.remove();document.body.append(d);d.showModal();fields.title.focus();
+  f.onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(f));delete body.ai;body.evening=fields.evening.checked;body.completed=fields.completed.checked;body.tags=fields.tags.value.split(',').map(t=>t.trim()).filter(Boolean);body.checklist=[...d.querySelectorAll('.todo-check-item')].map(row=>({text:row.querySelector('[type=text]').value.trim(),done:row.querySelector('[type=checkbox]').checked})).filter(i=>i.text);persist(task?'PATCH':'POST',body);};
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();(task?fields.title:fields.ai).focus();
 }
 let daystreaks=[], daystreakTimer=null;
 const daystreakDays=(since,today=todoToday())=>Math.max(0,calDayNumber(new Date(today+'T12:00'))-calDayNumber(new Date(since+'T12:00')));
@@ -2517,6 +2688,81 @@ async function showWriting() {  // the user's own writing; its style profile is 
 }
 $('#writing').onclick = showWriting;
 $('#emailer').onclick = () => newChat(null, false, true);
+
+// AI settings: where the chat model runs. The API key goes to the server once and never comes back to the page.
+const AI_SERVICES = {
+  ollama: {label: 'Ollama (your own server)'},
+  openai: {label: 'OpenAI', url: 'https://api.openai.com/v1', models: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini']},
+  azure: {label: 'Azure OpenAI', url: '', hint: 'https://YOUR-RESOURCE.openai.azure.com/openai/v1', model: 'Deployment name', models: []},
+  deepseek: {label: 'DeepSeek', url: 'https://api.deepseek.com', models: ['deepseek-chat', 'deepseek-reasoner']},
+  custom: {label: 'Other OpenAI-compatible API', url: '', hint: 'https://…/v1', models: []},
+};
+const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
+async function showAISettings() {
+  const res = await fetch('/api/settings/ai', {cache: 'no-store'});
+  if (!res.ok) return showAlert(await errorOf(res));
+  let saved = await res.json();
+  const d = document.createElement('dialog');
+  d.className = 'event-editor';
+  d.setAttribute('aria-label', 'AI settings');
+  const field = (label, name, extra = '') => `<label>${label}<input name="${name}" autocomplete="off" spellcheck="false" ${extra}></label>`;
+  d.innerHTML = `<form><h2>AI settings</h2>
+    <label>Chat model runs on<select name="provider">${Object.entries(AI_SERVICES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}</select></label>
+    <div data-api>${field('API address', 'baseUrl', 'type="url"')}${field('API key', 'apiKey', 'type="password"')}
+      <label><span data-model>Model</span><input name="model" list="ai-models" autocomplete="off" spellcheck="false"></label><datalist id="ai-models"></datalist>
+      <p class="muted" data-warning></p></div>
+    ${field('Ollama address', 'ollamaUrl', 'type="url"')}
+    <div data-ollama>${field('Ollama chat model', 'ollamaModel')}
+      <label>Thinking<select name="think"><option value="max">Max</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="true">On</option><option value="false">Off</option></select></label></div>
+    ${field('Ollama embedding model (paper search)', 'embedModel')}
+    <p class="muted">Paper search by meaning always uses Ollama's embedding model; after changing it, upload PDFs again.</p>
+    <p role="status" style="overflow-wrap:anywhere"></p>
+    <div class="actions"><button type="button" class="ghost" data-cancel>Close</button><button type="submit" class="primary">Save and test</button></div></form>`;
+  const form = d.querySelector('form'), f = form.elements, status = d.querySelector('[role=status]');
+  for (const k of ['provider', 'baseUrl', 'model', 'ollamaUrl', 'ollamaModel', 'think', 'embedModel']) f[k].value = saved[k] ?? '';
+  const keyHint = () => f.apiKey.placeholder = saved.apiKeySaved && hostOf(f.baseUrl.value) === hostOf(saved.baseUrl)
+    ? 'Saved. Leave blank to keep it' : 'Paste the API key';
+  const show = () => {
+    const s = AI_SERVICES[f.provider.value], api = f.provider.value !== 'ollama';
+    d.querySelector('[data-api]').hidden = !api;
+    d.querySelector('[data-ollama]').hidden = api;
+    f.baseUrl.placeholder = s.hint ?? s.url ?? '';
+    d.querySelector('[data-model]').textContent = s.model ?? 'Model';
+    d.querySelector('#ai-models').replaceChildren(...(s.models ?? []).map(m => new Option(m)));
+    d.querySelector('[data-warning]').textContent = `${api && f.provider.value !== 'custom' ? s.label : 'This service'} then receives what PAI sends to its AI: your questions and chat history, attached files and images, paper passages, notes you ask about and PAI's other AI inputs, under its own terms. A new address forgets the saved key.`;
+    keyHint();
+  };
+  f.provider.onchange = () => {  // a preset fills in its address and model; going back to the saved service restores it
+    const s = AI_SERVICES[f.provider.value], back = f.provider.value === saved.provider;
+    f.baseUrl.value = back ? saved.baseUrl : s.url ?? '';
+    f.model.value = back ? saved.model : s.models?.[0] ?? '';
+    status.textContent = '';  // an earlier test result was about the other service
+    show();
+  };
+  f.baseUrl.oninput = keyHint;
+  show();
+  const close = () => d.close();
+  d.querySelector('[data-cancel]').onclick = close;
+  d.onclose = () => d.remove();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const submit = form.querySelector('[type=submit]');
+    const body = Object.fromEntries(['provider', 'baseUrl', 'apiKey', 'model', 'ollamaUrl', 'ollamaModel', 'think', 'embedModel'].map(k => [k, f[k].value.trim()]));
+    submit.disabled = true; status.textContent = 'Saving…';
+    try {
+      const r = await fetch('/api/settings/ai', {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body)});
+      if (!r.ok) throw Error(await errorOf(r));
+      saved = await r.json(); f.apiKey.value = ''; keyHint();
+      status.textContent = 'Saved. Testing…';
+      const t = await fetch('/api/settings/ai/test', {method: 'POST', headers: JSON_HEADERS});
+      if (!t.ok) status.textContent = 'Saved, but the test failed: ' + await errorOf(t);
+      else { const {model, reply} = await t.json(); status.textContent = `Saved and working: ${model} replied “${reply}”.`; }
+    } catch (err) { status.textContent = err.message; }
+    finally { submit.disabled = false; }
+  };
+  document.body.append(d); d.showModal();
+}
+$('#aisettings').onclick = () => showAISettings().catch(e => showAlert(e.message));
 $('#ename').onchange = () => { try { localStorage.setItem('emailerName', $('#ename').value.trim()); } catch {} };
 $('#esave').onchange = async e => {
   const saved = e.target.checked;
@@ -2553,6 +2799,15 @@ const noteFileName = n => (noteTitle(n).replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').r
 // Stable Markdown references contain only a file ID and project, never an unlock key.
 const noteFileURL = f => '/api/notes/files/' + f.id + '?project=' + encodeURIComponent(f.project).replace(/[()]/g, c => '%' + c.charCodeAt(0).toString(16));
 const noteFileCitation = f => '[' + f.name.replace(/[\\\[\]`*_<>]/g, c => '\\' + c).replace(/[\r\n]/g, ' ') + '](' + noteFileURL(f) + ')';
+const pad2 = n => String(n).padStart(2, '0');
+// Voice recordings are named YYYYMMDD-HHMMSS-Project-NN.mp3; NN follows the project's highest number from the same day
+function noteRecName(project, start, files) {
+  const day = `${start.getFullYear()}${pad2(start.getMonth() + 1)}${pad2(start.getDate())}`;
+  const seq = Math.max(0, ...files.filter(f => f.project === project && f.name.startsWith(day + '-'))
+    .map(f => +(/^\d{8}-\d{6}-.*-(\d{2,})\.mp3$/.exec(f.name)?.[1] || 0)));
+  return `${day}-${pad2(start.getHours())}${pad2(start.getMinutes())}${pad2(start.getSeconds())}-`
+    + `${project.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim()}-${pad2(seq + 1)}.mp3`;
+}
 async function notesDownload(url, project, signal) {
   const u = new URL(url, location.origin);
   if (u.origin !== location.origin || !/^\/api\/notes\/files\/[0-9a-f-]{36}$/.test(u.pathname)) return;
@@ -2699,10 +2954,126 @@ function notesAsk(scope) {  // a new chat with the scope's notes attached; nothi
   // shortcut: the notes go whole into the chat, like an attached text file (500 KB cap); bigger projects are asked a section at a time
   if (new Blob([text]).size > 500_000) return showAlert(`The notes in ${label} are too large (max 500 KB) to send at once. Ask a section or a page instead.`);
   notesFlush();
+  // a protected project's key outlives leaving Notes for this chat only; leaving the chat locks the project again
+  const project = pages[0].project, key = Object.hasOwn(notesLocks, project) ? notesKeys[project] : undefined;
+  delete notesKeys[project];
   newChat();
+  if (key) { notesKeys[project] = key; chatNotesLock = project; }
+  currentNotesAsk = true;
   textFiles.push({name: `Notes - ${label.replaceAll(' › ', ' - ')}.md`, text});
   renderThumbs();
-  log.querySelector('.empty').textContent = `Ask anything about your notes in ${label}.`;
+  log.querySelector('.empty').textContent = `Ask anything about your notes in ${label}. If your question needs a project file the notes cite, the model reads that file.`;
+}
+
+// Voice recording: encoded to MP3 in the browser while recording, then saved as a file of the project open at the start.
+const NOTES_UNSORTED = 'Unorganised', NOTES_REC_MS = 30 * 60 * 1000;
+let notesRec = null, notesRecMsg = '';
+// closing the tab would lose the recording or the transcription in progress
+addEventListener('beforeunload', e => { if (notesRec || notesTranscribing) e.preventDefault(); });
+function notesKeepLocally(blob, name) {  // when saving to the server fails, a download keeps the work
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function notesRecStart(project) {
+  if (typeof lamejs === 'undefined') throw Error('the MP3 encoder did not load. Check the internet connection and reload.');
+  if (!navigator.mediaDevices) throw Error('the browser allows the microphone only on https:// or localhost pages.');
+  const ctx = new AudioContext();  // created during the click, so the browser lets it run
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch (e) { ctx.close(); throw e; }
+  const source = ctx.createMediaStreamSource(stream), encoder = new lamejs.Mp3Encoder(1, ctx.sampleRate, 96), chunks = [];
+  // shortcut: ScriptProcessor is deprecated but works in every browser; move to an AudioWorklet if one drops it
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  node.onaudioprocess = e => {
+    const f = e.inputBuffer.getChannelData(0), pcm = new Int16Array(f.length);
+    for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-1, Math.min(1, f[i])) * 0x7fff;
+    chunks.push(encoder.encodeBuffer(pcm));
+  };
+  source.connect(node); node.connect(ctx.destination);  // a processor runs only while connected; its output is silence
+  const rec = {project, start: new Date()};
+  const timer = setTimeout(() => rec.stop(), NOTES_REC_MS), tick = setInterval(() => notesRecButton(), 1000);
+  rec.stop = async () => {
+    if (rec.saving) return;
+    rec.saving = true; clearTimeout(timer); clearInterval(tick);
+    node.onaudioprocess = null; source.disconnect(); node.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close();
+    chunks.push(encoder.flush());
+    const name = noteRecName(project, rec.start, notesFiles), file = new File(chunks, name, {type: 'audio/mpeg'});
+    notesRecMsg = `Saving ${name}…`; notesRecButton();
+    try {
+      const form = new FormData(); form.append('file', file);
+      const headers = notesHeaders(); delete headers['Content-Type'];
+      // no abort signal: leaving Notes must not drop the upload
+      const r = await fetch('/api/notes/files?project=' + encodeURIComponent(project), {method: 'POST', headers, body: form});
+      if (!r.ok) throw Error(await errorOf(r));
+      notesFiles.push(await r.json());
+      notesRecMsg = `Saved ${name} to ${project} › Project files.`;
+    } catch (e) {  // e.g. the project was locked meanwhile
+      notesKeepLocally(file, name);
+      notesRecMsg = `Could not save ${name} (${e.message}). It was downloaded instead.`;
+    }
+    notesRec = null;
+    const root = document.querySelector('.notes-app');
+    if (root?.querySelector('.notes-tree')) renderNotes(root); else notesRecButton();
+  };
+  notesRec = rec;
+}
+function notesRecButton(root = document.querySelector('.notes-app')) {  // Notes' Record button counts up while recording
+  const b = root?.querySelector('[data-record]'), status = root?.querySelector('[data-rec-status]');
+  if (!b) return;
+  const s = notesRec ? Math.floor((Date.now() - notesRec.start) / 1000) : 0;
+  b.querySelector('img').src = notesRec ? '/icons/stop.svg' : '/icons/mic.svg';
+  b.lastChild.textContent = !notesRec ? 'Record' : notesRec.saving ? 'Saving…' : `Stop ${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
+  b.classList.toggle('danger', !!notesRec);
+  b.disabled = notesRec ? !!notesRec.saving : Object.hasOwn(notesLocks, notesProject) && !notesKeys[notesProject];
+  b.title = notesRec ? `Recording into ${notesRec.project}; stops by itself after 30 minutes`
+    : `Record up to 30 minutes of audio into ${notesProject || NOTES_UNSORTED}`;
+  status.textContent = notesRecMsg; status.hidden = !notesRecMsg;
+}
+
+// Transcribe: Whisper runs inside this page (transformers.js), so the audio never leaves the browser. The model's files
+// download once from Hugging Face into the browser cache. The transcript becomes a Notes page in the audio's project.
+let notesAsr = null, notesTranscribing = '';
+const notesAudioStatus = msg => { notesRecMsg = msg; notesRecButton(); };  // the status line under Record
+function notesSpeechModel() {
+  return notesAsr ??= (async () => {
+    const {pipeline} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
+    const gpu = !!(await navigator.gpu?.requestAdapter());  // WebGPU is much faster; otherwise WebAssembly
+    return pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {
+      device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? {encoder_model: 'fp32', decoder_model_merged: 'q4'} : 'q8',
+      progress_callback: p => { if (p.status === 'progress') notesAudioStatus(`Downloading the speech model (first time only): ${Math.round(p.progress)}%`); }});
+  })().catch(e => { notesAsr = null; throw e; });  // the next click retries
+}
+async function notesTranscribe(file) {
+  if (notesTranscribing) throw Error(`Wait until ${notesTranscribing} is transcribed.`);
+  const language = (await showPrompt(`Language spoken in ${file.name} (for example English, Chinese or Malay):`))?.trim().toLowerCase();
+  if (language == null) return;  // cancelled
+  notesTranscribing = file.name;
+  const base = file.name.replace(/\.\w+$/, '');
+  let body, page;
+  try {
+    notesAudioStatus(`Preparing ${file.name}…`);
+    const r = await fetch(noteFileURL(file), {headers: notesHeaders(), cache: 'no-store'});
+    if (!r.ok) throw Error(await errorOf(r));
+    // Whisper takes 16 kHz mono; decoding in a 16 kHz context resamples
+    const audio = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await r.arrayBuffer())).getChannelData(0);
+    const asr = await notesSpeechModel(), step = 30 * 16000, parts = [];
+    for (let at = 0; at < audio.length; at += step) {  // shortcut: 30 s windows without overlap can split a word at a seam
+      notesAudioStatus(`Transcribing ${file.name}: ${Math.floor(at / audio.length * 100)}%`);
+      parts.push((await asr(audio.subarray(at, at + step), {language: language || 'english', task: 'transcribe'})).text.trim());
+    }
+    body = `${noteFileCitation(file)}\n\n${parts.filter(Boolean).join('\n\n')}`.slice(0, 200000);  // a page's limit
+    page = await notesRequest('/api/notes', 'POST', {project: file.project, title: ('Transcript ' + base).slice(0, 200), body});
+  } catch (e) {
+    if (body) notesKeepLocally(new Blob([body], {type: 'text/markdown'}), base + ' transcript.md');
+    return notesAudioStatus(body ? `Could not save the transcript of ${file.name} (${e.message}). It was downloaded instead.`
+      : `Could not transcribe ${file.name}: ${e.message}`);
+  } finally { notesTranscribing = ''; }
+  notesAll.push(page);
+  notesAudioStatus(`Saved the transcript of ${file.name} as a page in ${file.project}.`);
+  const root = document.querySelector('.notes-app');
+  if (root?.querySelector('.notes-tree')) {  // open the new page, as + Page does
+    notesFlush(); notesProject = page.project; notesSection = null; notesQuery = ''; notesPageId = page.id; renderNotes(root);
+  }
 }
 
 async function showNotes() {
@@ -2714,10 +3085,10 @@ async function showNotes() {
   log.replaceChildren(root);
   try {
     await notesFlush();  // so the pages loaded below include the last edit
-    const [pages, tasks, projects, locks, files] = await Promise.all(['/api/notes', '/api/todos', '/api/projects', '/api/notes/locks', '/api/notes/files'].map(u => loadView(u, signal)));
+    const [pages, names, locks, files] = await Promise.all(['/api/notes', '/api/project-names', '/api/notes/locks', '/api/notes/files'].map(u => loadView(u, signal)));
     if (signal.aborted) return;
-    notesAll = pages; notesLocks = locks; notesFiles = files;
-    notesSuggest = [...tasks.map(t => t.project), ...projects.map(p => p.name)];  // existing to-do and PDF projects, offered when filing a page
+    notesAll = pages; notesLocks = locks; notesFiles = files; projectNames = names;
+    notesSuggest = names.map(n => n.name);  // the shared project list (To-do, PDF projects, Notes), listed and offered when filing a page
     renderNotes(root);
   } catch (e) {
     if (!root.isConnected) return;
@@ -2739,11 +3110,17 @@ async function notesCreate(root, fields) {  // a new project or section starts w
   if (root.isConnected) { renderNotes(root); root.querySelector('.notes-title').focus(); }
 }
 
+const NOTES_FILES_HTML = `<details class="notes-files"><summary>Project files</summary>
+        <p class="muted">Shared by all pages in this project. Files stay local; Ask does not read them. Up to 50 MB per file.</p>
+        <button type="button" class="mini" data-upload>Upload files</button><input type="file" data-files multiple hidden>
+        <p class="muted" role="status" data-file-status></p><div data-file-list></div></details>`;
 function renderNotes(root) {
-  root.innerHTML = `<nav class="notes-nav" aria-label="Notebooks"><h2>Notes</h2><div class="notes-tree"></div></nav>
+  root.innerHTML =`<nav class="notes-nav" aria-label="Notebooks"><h2>Notes</h2><div class="notes-tree"></div></nav>
     <section class="notes-pages" aria-label="Pages"><div class="notes-pages-top"><p class="muted notes-where"></p><h1></h1></div>
       <div class="actions"><button type="button" class="primary" data-new title="New page here"><img class="icon" src="/icons/plus.svg" alt=""> Page</button>
-        <button type="button" class="ghost" data-ask><img class="icon" src="/icons/chat.svg" alt=""> <span></span></button></div>
+        <button type="button" class="ghost" data-ask><img class="icon" src="/icons/chat.svg" alt=""> <span></span></button>
+        <button type="button" class="ghost" data-record><img class="icon" src="/icons/mic.svg" alt=""> <span>Record</span></button></div>
+      <p class="muted notes-rec" role="status" data-rec-status hidden></p>
       <input type="search" aria-label="Search all notes" placeholder="Search all notes…"><ul class="notes-list"></ul></section>
     <article class="notes-page" aria-label="Page"></article>`;
   const tree = root.querySelector('.notes-tree');
@@ -2757,7 +3134,7 @@ function renderNotes(root) {
   };
   item('inbox', 'To be classified', notesAll.filter(n => !n.project).length, !notesProject, () => go(''));
   const heading = document.createElement('h3'); heading.textContent = 'Projects'; tree.append(heading);
-  for (const p of [...new Set([...notesAll.map(n => n.project).filter(Boolean), ...notesFiles.map(f => f.project), ...Object.keys(notesLocks)])].sort((a, b) => a.localeCompare(b))) {
+  for (const p of [...new Set([...notesSuggest, ...notesAll.map(n => n.project).filter(Boolean), ...notesFiles.map(f => f.project), ...Object.keys(notesLocks)])].sort((a, b) => a.localeCompare(b))) {
     const pages = notesAll.filter(n => n.project === p);
     const protectedProject = Object.hasOwn(notesLocks, p), locked = protectedProject && !notesKeys[p];
     item(locked ? 'lock' : 'folder', p, locked ? notesLocks[p] : pages.length, notesProject === p && notesSection === null, () => locked ? notesPassword(root, p, 'unlock') : go(p));
@@ -2776,6 +3153,12 @@ function renderNotes(root) {
   root.querySelector('[data-new]').disabled = Object.hasOwn(notesLocks, notesProject) && !notesKeys[notesProject];
   root.querySelector('[data-new]').onclick = () => notesCreate(root, {project: notesProject, section: notesSection || ''});
   root.querySelector('[data-ask]').onclick = () => notesAsk({project: notesProject, section: notesSection || ''});
+  root.querySelector('[data-record]').onclick = async () => {  // into the open project; from To be classified, into Unorganised
+    try { await (notesRec ? notesRec.stop() : notesRecStart(notesProject || NOTES_UNSORTED)); }
+    catch (e) { showAlert('Recording failed: ' + e.message); }
+    notesRecButton();
+  };
+  notesRecButton(root);
   const search = root.querySelector('input[type=search]');
   search.value = notesQuery;
   search.oninput = () => {  // only the list (and the page, if clearing the search opens another), so the search box keeps focus
@@ -2820,6 +3203,12 @@ function renderNotes(root) {
     const box = root.querySelector('.notes-page'), page = notesAll.find(n => n.id === notesPageId);
     if (!page) {
       box.innerHTML = '<div class="notes-blank"><img class="icon" src="/icons/notebook.svg" alt=""><p>Select a page, or add one with <strong>+ Page</strong>.</p></div>';
+      // a project without pages (such as Unorganised, holding recordings) still lists its files
+      if (notesProject && !notesQuery.trim() && !(Object.hasOwn(notesLocks, notesProject) && !notesKeys[notesProject])) {
+        box.insertAdjacentHTML('afterbegin', NOTES_FILES_HTML);
+        box.querySelector('.notes-files').open = true;
+        filesPanel(box, notesProject);
+      }
       return;
     }
     box.innerHTML = `<div class="notes-crumbs"><img class="icon" src="/icons/folder.svg" alt="">
@@ -2832,10 +3221,7 @@ function renderNotes(root) {
         <button type="button" class="mini" data-ask title="Start a chat with this page attached, to ask the model about it"><img class="icon" src="/icons/chat.svg" alt=""> Ask page</button>
         <button type="button" class="mini" data-export title="Download this page as a Markdown file"><img class="icon" src="/icons/download.svg" alt=""> Export</button>
         <button type="button" class="mini danger" data-delete>Delete</button></div>
-      <details class="notes-files"><summary>Project files</summary>
-        <p class="muted">Shared by all pages in this project. Files stay local; Ask does not read them. Up to 50 MB per file.</p>
-        <button type="button" class="mini" data-upload>Upload files</button><input type="file" data-files multiple hidden>
-        <p class="muted" role="status" data-file-status></p><div data-file-list></div></details>
+      ${NOTES_FILES_HTML}
       <textarea class="notes-body" name="body" aria-label="Page text, in Markdown" maxlength="200000"
         placeholder="Write in Markdown: # headings, **bold**, - lists, - [ ] tasks, [links](https://…)"></textarea>
       <div class="md notes-preview" title="Click to edit"></div>`;
@@ -2878,13 +3264,39 @@ function renderNotes(root) {
     box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => mode(b.dataset.mode));
     preview.onclick = e => { if (!e.target.closest('a, input')) mode('edit'); };
     mode(page.body ? 'preview' : 'edit');
-    const filesBox = box.querySelector('.notes-files'), picker = box.querySelector('[data-files]');
-    filesBox.hidden = !page.project;
-    const fileStatus = box.querySelector('[data-file-status]'), signal = navController.signal;
+    box.querySelector('.notes-files').hidden = !page.project;
+    filesPanel(box, page.project, file => {
+      const cite = noteFileCitation(file);
+      if (body.value.length - (body.selectionEnd - body.selectionStart) + cite.length > 200000) throw Error('This page is too long to insert a citation.');
+      body.setRangeText(cite, body.selectionStart, body.selectionEnd, 'end');
+      notesEdit(page, {body: body.value}); mode('edit');
+    });
+    box.querySelector('[data-ask]').onclick = () => notesAsk({pageId: page.id});
+    box.querySelector('[data-export]').onclick = async () => {
+      await notesFlush();  // so the file, and its updated time, match the saved page
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([noteMarkdown(page)], {type: 'text/markdown;charset=utf-8'}));
+      a.download = noteFileName(page);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href));  // once the download has started
+    };
+    box.querySelector('[data-delete]').onclick = async () => {
+      if (!await showConfirm(`Delete the page "${noteTitle(page)}"? This cannot be undone.`)) return;
+      if (notesPending?.page === page) { clearTimeout(notesTimer); notesPending = null; }
+      await notesSaving;
+      const r = await fetch('/api/notes/' + page.id, {method: 'DELETE', headers: notesHeaders()});
+      if (!r.ok) return showAlert(await errorOf(r));
+      notesAll = notesAll.filter(n => n !== page); notesPageId = null;
+      if (root.isConnected) renderNotes(root);
+    };
+  }
+
+  function filesPanel(box, project, cite) {  // a project's shared files: under its open page (cite set), or alone
+    const picker = box.querySelector('[data-files]'), fileStatus = box.querySelector('[data-file-status]'), signal = navController.signal;
     const drawFiles = () => {
       const list = box.querySelector('[data-file-list]');
       list.replaceChildren();
-      const files = notesFiles.filter(f => f.project === page.project);
+      const files = notesFiles.filter(f => f.project === project);
       if (!files.length) list.textContent = 'No project files yet.';
       for (const file of files) {
         const row = document.createElement('div'); row.className = 'notes-file';
@@ -2893,13 +3305,16 @@ function renderNotes(root) {
           const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.textContent = label;
           b.onclick = async () => { try { await fn(); } catch (e) { if (e.name !== 'AbortError') showAlert(e.message); } }; row.append(b);
         };
-        button('Cite', () => {
-          const cite = noteFileCitation(file);
-          if (body.value.length - (body.selectionEnd - body.selectionStart) + cite.length > 200000) throw Error('This page is too long to insert a citation.');
-          body.setRangeText(cite, body.selectionStart, body.selectionEnd, 'end');
-          notesEdit(page, {body: body.value}); mode('edit');
+        if (cite) button('Cite', () => cite(file));
+        button('Download', () => notesDownload(noteFileURL(file), project, signal));
+        if (/\.(mp3|wav|m4a|ogg|webm|flac)$/i.test(file.name)) button('Transcribe', () => notesTranscribe(file));
+        button('Move', async () => {  // e.g. a recording out of Unorganised into its project
+          const target = (await showPrompt(`Move "${file.name}" to which project? Citations to it will stop working.`))?.trim();
+          if (!target || target === project || signal.aborted) return;
+          if (Object.hasOwn(notesLocks, target) && !notesKeys[target]) throw Error('Unlock the destination project before moving this file.');
+          Object.assign(file, await notesRequest(noteFileURL(file), 'PATCH', {project: target}));
+          if (root.isConnected && !signal.aborted) renderNotes(root);  // the destination may be a new project in the list
         });
-        button('Download', () => notesDownload(noteFileURL(file), page.project, signal));
         button('Delete', async () => {
           if (!await showConfirm(`Delete "${file.name}" from this project? Citations in all pages will stop working.`)) return;
           await notesRequest(noteFileURL(file), 'DELETE');
@@ -2919,35 +3334,17 @@ function renderNotes(root) {
           fileStatus.textContent = `Uploading ${file.name}…`;
           const form = new FormData(); form.append('file', file);
           const headers = notesHeaders(); delete headers['Content-Type'];
-          const r = await fetch('/api/notes/files?project=' + encodeURIComponent(page.project), {method: 'POST', headers, body: form, signal});
+          const r = await fetch('/api/notes/files?project=' + encodeURIComponent(project), {method: 'POST', headers, body: form, signal});
           if (!r.ok) throw Error(await errorOf(r));
           const entry = await r.json();
           if (!box.isConnected || signal.aborted) return;
           notesFiles.push(entry); drawFiles();
         }
-        fileStatus.textContent = 'Uploaded. Use Cite to insert a file link into this page.';
+        fileStatus.textContent = cite ? 'Uploaded. Use Cite to insert a file link into this page.' : 'Uploaded.';
       } catch (e) { if (e.name !== 'AbortError') fileStatus.textContent = 'Upload failed: ' + e.message; }
       finally { upload.disabled = false; }
     };
     drawFiles();
-    box.querySelector('[data-ask]').onclick = () => notesAsk({pageId: page.id});
-    box.querySelector('[data-export]').onclick = async () => {
-      await notesFlush();  // so the file, and its updated time, match the saved page
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([noteMarkdown(page)], {type: 'text/markdown;charset=utf-8'}));
-      a.download = noteFileName(page);
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href));  // once the download has started
-    };
-    box.querySelector('[data-delete]').onclick = async () => {
-      if (!await showConfirm(`Delete the page "${noteTitle(page)}"? This cannot be undone.`)) return;
-      if (notesPending?.page === page) { clearTimeout(notesTimer); notesPending = null; }
-      await notesSaving;
-      const r = await fetch('/api/notes/' + page.id, {method: 'DELETE', headers: notesHeaders()});
-      if (!r.ok) return showAlert(await errorOf(r));
-      notesAll = notesAll.filter(n => n !== page); notesPageId = null;
-      if (root.isConnected) renderNotes(root);
-    };
   }
   drawList();
   drawPage();

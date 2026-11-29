@@ -150,7 +150,7 @@ class ItineraryFlowTests(TestCase):
 
         payload = json.loads(response.content)
         self.assertEqual(response.status_code, 502)
-        self.assertIn('No valid Ollama suggestions', payload['error'])
+        self.assertIn('No valid AI suggestions', payload['error'])
 
     def test_save_inspired_candidates_creates_candidate_tasks(self):
         response = self.client.post(

@@ -15,7 +15,8 @@ const fetch = (url, {signal}) => new Promise((resolve, reject) => {
 let relocks = 0, inNotes = false;
 let leaves = 0;
 const context = {document: {querySelector: () => inNotes}, notesRelock: () => { relocks++; }, leaveEmailer: () => { leaves++; }, fetch, AbortController, DOMException, setTimeout, clearTimeout, errorOf: async res => `Request failed (${res.status})`};
-vm.runInNewContext(helpers, context);
+vm.createContext(context);
+vm.runInContext(helpers, context);
 
 (async () => {
   const a = context.navigate(), slow = context.loadView('/api/chats/slow', a);
@@ -31,5 +32,12 @@ vm.runInNewContext(helpers, context);
   inNotes = true; context.navigate();
   assert.equal(relocks, 1, 'leaving Notes must relock protected projects');
   assert.equal(leaves, 6, 'every view switch must give an unsaved Emailer chat the chance to be deleted');
-  console.log('Navigation cancellation and Notes relock checks passed.');
+  inNotes = false;
+  vm.runInContext("chatNotesLock = 'Thesis'; navigate(true);", context);
+  assert.equal(relocks, 1, 'reloading the open protected chat keeps it unlocked');
+  vm.runInContext('navigate();', context);
+  assert.equal(relocks, 2, 'leaving a chat with protected notes must relock its project');
+  vm.runInContext('navigate();', context);
+  assert.equal(relocks, 2, 'only once');
+  console.log('Navigation cancellation, Notes relock and protected chat relock checks passed.');
 })();

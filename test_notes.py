@@ -199,6 +199,24 @@ assert csrf_client.post('/api/notes/files?project=X', {'file': SimpleUploadedFil
 assert csrf_client.delete(url).status_code == 403
 print('Notes project file upload, shared citations, download, deletion, limits, CSRF, locks and AI isolation passed.')
 
+# Moving a file (e.g. a voice recording out of Unorganised) needs the destination unlocked and never calls AI.
+with mock.patch('chat.ask', side_effect=AssertionError('File move called AI')), \
+     mock.patch('chat.embed', side_effect=AssertionError('File move embedded data')):
+    rec = upload_file('Unorganised', '20261115-093000-Unorganised-01.mp3', b'ID3-AUDIO').json()
+    old = '/api/notes/files/' + rec['id'] + '?project=Unorganised'
+    key = send('/api/notes/locks', {'project': 'Move target', 'password': 'pw'}).json()['key']
+    assert send(old, {'project': 'Move target'}, 'patch').status_code == 423
+    assert send(old, {'project': ' padded '}, 'patch').status_code == 400
+    assert send(old, ['Move target'], 'patch').status_code == 400
+    r = c.patch(old, {'project': 'Move target'}, content_type='application/json', HTTP_X_NOTES_KEYS=key)
+    assert r.status_code == 200 and r.json() == rec | {'project': 'Move target'}
+    assert c.get(old).status_code == 404 and c.get('/api/notes/files?project=Unorganised').json() == []
+    r = c.get('/api/notes/files/' + rec['id'] + '?project=Move%20target', HTTP_X_NOTES_KEYS=key)
+    assert b''.join(r.streaming_content) == b'ID3-AUDIO'
+    r.close()
+assert csrf_client.patch(old, {'project': 'X'}, content_type='application/json').status_code == 403
+print('Notes project file move: locks, validation, CSRF and AI isolation passed.')
+
 # A written citation may reach Ask as note text; neither file bytes nor unrelated file metadata may follow it.
 file_only_marker = b'NOTES-UPLOADED-BYTES-NEVER-IN-MODEL'
 entry = upload_file('Citation AI boundary', 'cited-private.txt', file_only_marker).json()
@@ -215,3 +233,120 @@ assert len(sent) == 1 and citation in model_input
 assert file_only_marker.decode() not in model_input and 'cited-private.txt' not in model_input
 assert 'DAYSTREAK-MARKER' not in model_input and 'OTHER-PROJECT-NOTE' not in model_input
 print('Notes Ask citation boundary passed: only written citation text, never uploaded bytes or metadata.')
+
+# A Notes Ask chat may read cited files: only those the model asks for, only if the notes link them, never while locked.
+pdf = chat.pymupdf.open()
+pdf.new_page().insert_text((72, 72), 'CHOSEN-PDF-TEXT')
+chosen = upload_file('Ask files', 'chosen.pdf', pdf.tobytes()).json()
+skipped = upload_file('Ask files', 'skipped.txt', b'SKIPPED-FILE-TEXT').json()
+uncited = upload_file('Ask files', 'uncited.txt', b'UNCITED-FILE-TEXT').json()
+link = lambda f: '[' + f['name'] + '](/api/notes/files/' + f['id'] + '?project=Ask%20files)'
+notes_file = {'name': 'Notes - Ask files.md', 'text': '# Notes\n' + link(chosen) + ' radius study\n' + link(skipped) + ' other'}
+reads = []  # the ids the mock model asks to read, one per round
+def tool_model(req, timeout):
+    payload = json.loads(req.data)
+    if payload.get('stream') is False:
+        raise urllib.error.URLError('no one-shot model here')
+    sent.append(payload)
+    if reads:
+        call = {'function': {'name': 'read_cited_file', 'arguments': {'id': reads.pop(0)}}}
+        return io.BytesIO(json.dumps({'message': {'content': '', 'tool_calls': [call]}}).encode() + b'\n')
+    return io.BytesIO(b'{"message": {"content": "Done."}}\n{"done": true}\n')
+def ask_chat(cid, ids, key='', **body):
+    reads[:] = ids
+    sent.clear()
+    r = c.post(f'/api/chats/{cid}/send', {'text': 'What radius?', **body}, content_type='application/json', HTTP_X_NOTES_KEYS=key)
+    return b''.join(r.streaming_content)
+note_tool = lambda payload: next((t['function'] for t in payload.get('tools', []) if t['function']['name'] == 'read_cited_file'), None)
+with mock.patch('chat.urllib.request.urlopen', tool_model), \
+     mock.patch('chat.embed', side_effect=AssertionError('Ask embedded a Notes upload')), \
+     mock.patch('chat.subprocess.run', side_effect=AssertionError('Ask graphed a Notes upload')):
+    cid = uuid.uuid4()
+    out = ask_chat(cid, [chosen['id']], notesAsk=True, files=[notes_file])
+    assert sorted(note_tool(sent[0])['parameters']['properties']['id']['enum']) == sorted([chosen['id'], skipped['id']])
+    assert 'CHOSEN-PDF-TEXT' not in json.dumps(sent[0])  # nothing is read until the model asks
+    assert 'CHOSEN-PDF-TEXT' in json.dumps(sent[1]) and b'chosen.pdf' in out
+    assert 'SKIPPED-FILE-TEXT' not in json.dumps(sent) and 'UNCITED-FILE-TEXT' not in json.dumps(sent)
+    ask_chat(cid, [uncited['id']])  # a follow-up keeps the mode; an id the notes don't link is refused
+    assert note_tool(sent[0]) and 'UNCITED-FILE-TEXT' not in json.dumps(sent)
+    ask_chat(uuid.uuid4(), [], files=[notes_file])  # the same notes in an ordinary chat: no tool
+    assert note_tool(sent[0]) is None
+    key = send('/api/notes/locks', {'project': 'Ask files', 'password': 'pw'}).json()['key']
+    ask_chat(cid, [skipped['id']])
+    assert 'SKIPPED-FILE-TEXT' not in json.dumps(sent) and 'is locked' in json.dumps(sent[1])
+    ask_chat(cid, [skipped['id']], key=key)
+    assert 'SKIPPED-FILE-TEXT' in json.dumps(sent[1])
+    assert 'DAYSTREAK-MARKER' not in json.dumps(sent) and 'OTHER-PROJECT-NOTE' not in json.dumps(sent)
+# long PDFs are read a page range at a time
+pdf = chat.pymupdf.open()
+for n in (1, 2, 3):
+    pdf.new_page().insert_text((72, 72), f'PAGE-{n}-' + 'x' * 40)
+paged = upload_file('Paged', 'long.pdf', pdf.tobytes()).json()
+with mock.patch('chat.input_budget', lambda _: 300):  # a third, 100 bytes: one page per read
+    first, second, last = (chat.read_note_file(paged, p) for p in ('x', 2, 99))
+assert 'PAGE-1-' in first and 'PAGE-2-' not in first and 'read from page 2' in first
+assert 'PAGE-2-' in second and 'read from page 3' in second and 'PAGE-3-' in last and 'Stopped' not in last
+print('Notes Ask cited files: chosen files only, linked only, Ask chats only, locks, paging and isolation passed.')
+
+# One project list for To-do, Notes and the Projects panel: names and counts only, matched exactly, hubs apart, no AI.
+with mock.patch('chat.ask', side_effect=AssertionError('Project names called AI')), \
+     mock.patch('chat.embed', side_effect=AssertionError('Project names embedded data')), \
+     mock.patch('chat.urllib.request.urlopen', side_effect=AssertionError('Project names used model HTTP')):
+    for title, extra in (('Open', {}), ('Done', {'completed': True}), ('Binned', {'trashed': True})):
+        assert send('/api/todos', {'title': title, 'project': 'PhD!', **extra}).status_code == 201
+    send('/api/todos', {'title': 'Only binned', 'project': 'Gone', 'trashed': True})
+    send('/api/notes', {'title': 'Plan', 'body': 'NOTE-BODY-NOT-LISTED', 'project': 'Notes only'})
+    send('/api/projects', {'name': 'Papers only'})
+    send('/api/projects', {'name': 'Hub only', 'kind': 'hub'})
+    r = c.get('/api/project-names')
+    listed = {n['name']: n for n in r.json()}
+    assert listed['PhD!'] == {'name': 'PhD!', 'todos': 1, 'notes': 0, 'events': 0} and listed['Notes only']['notes'] == 1
+    assert 'Papers only' in listed and 'Hub only' not in listed and 'Gone' not in listed and 'phd!' not in listed
+    assert {'Ask files', 'Citation AI boundary'} <= set(listed)  # Notes files and password-protected projects count too
+    assert 'NOTE-BODY-NOT-LISTED' not in r.content.decode() and 'no-store' in r['Cache-Control']
+    # one PDF project per name, so the panel, To-do and Notes mean the same project; hubs stay separate
+    assert send('/api/projects', {'name': ' Papers only '}).status_code == 400
+    assert send('/api/projects', {'name': 'Papers only', 'kind': 'hub'}).status_code == 200
+    long_name = 'P' * 120
+    send('/api/todos', {'title': 'Long', 'project': long_name})
+    pid = send('/api/projects', {'name': long_name}).json()['id']
+    assert c.get(f'/api/projects/{pid}').json()['name'] == long_name
+assert csrf_client.post('/api/projects', {'name': 'blocked'}, content_type='application/json').status_code == 403
+print('Shared project names: To-do, Notes and PDF projects listed once, hubs apart, counts, unique names and no AI passed.')
+
+# A Notes Ask chat from a password-protected project is protected by that password: found from its attached notes, so
+# chats made before this check are covered too. Without the project's key nothing of it is shown, sent or summarised.
+key = send('/api/notes/locks', {'project': 'Locked chat', 'password': 'pw'}).json()['key']
+exported = ('# Notes: Locked chat › Methods\n\n1 page from my own notebook.\n\n---\n\n## Secret\n'
+            '_Locked chat › Methods · last edited 11/11/2026_\n\nLOCKED-CHAT-NOTE\n')
+question = {'text': 'SECRET-QUESTION', 'files': [{'name': 'Notes - Locked chat - Methods.md', 'text': exported}]}
+post = lambda url, body, key='': c.post(url, body, content_type='application/json', HTTP_X_NOTES_KEYS=key)
+cid = uuid.uuid4()
+sent.clear()
+with mock.patch('chat.urllib.request.urlopen', model):
+    assert post(f'/api/chats/{cid}/send', question).status_code == 423 and not sent
+    b''.join(post(f'/api/chats/{cid}/send', question, key).streaming_content)
+    assert sent and post(f'/api/chats/{cid}/send', {'text': 'more'}).status_code == 423
+    listed = c.get('/api/chats')
+    entry = next(x for x in listed.json() if x['id'] == str(cid))
+    assert entry['title'] == 'Notes chat · Locked chat' and entry['notesLock'] == 'Locked chat'
+    assert 'SECRET-QUESTION' not in listed.content.decode()
+    assert c.get(f'/api/chats/{cid}').status_code == 423
+    r = c.get(f'/api/chats/{cid}', HTTP_X_NOTES_KEYS=key)
+    assert r.status_code == 200 and 'LOCKED-CHAT-NOTE' in r.content.decode() and 'no-store' in r['Cache-Control']
+    assert c.get(f'/api/chats/{cid}/0/files/0').status_code == 423
+    for url in (f'/api/chats/{cid}/compact', f'/api/chats/{cid}/handoff'):
+        assert post(url, {}).status_code == 423
+    assert c.patch(f'/api/chats/{cid}', {'category': 'work'}, content_type='application/json').status_code == 423
+    assert c.patch(f'/api/chats/{cid}', {'category': 'work'}, content_type='application/json', HTTP_X_NOTES_KEYS=key).status_code == 200
+    assert 'LOCKED-CHAT-NOTE' not in c.get('/api/library').content.decode()
+    other = uuid.uuid4()
+    b''.join(c.post(f'/api/chats/{other}/send', {'text': 'Ordinary work chat', 'category': 'work'}, content_type='application/json').streaming_content)
+    sent.clear()
+    r = post(f'/api/chats/{uuid.uuid4()}/summary', {'category': 'work'}, key)  # even unlocked: a summary has no password
+    b''.join(r.streaming_content)
+    assert sent and 'Ordinary work chat' in json.dumps(sent)
+    assert 'SECRET-QUESTION' not in json.dumps(sent) and 'LOCKED-CHAT-NOTE' not in json.dumps(sent)
+assert c.delete(f'/api/chats/{cid}').status_code == 423
+assert c.delete(f'/api/chats/{cid}', HTTP_X_NOTES_KEYS=key).status_code == 200
+print('Protected Notes Ask chats: hidden title, password to open, send, compact, hand off, edit and delete, no Library or summary passed.')
